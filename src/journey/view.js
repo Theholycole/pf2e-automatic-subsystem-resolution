@@ -8,5 +8,5 @@ export function currentTasks(events = []) {
 }
 export const publicView = (s, { title = "", events = [] } = {}) => ({
     title, day: s.day, minutes: s.minutes, left: s.left, terrain: s.hex.terrain, road: !!s.hex.road, river: !!s.hex.river,
-    arrived: s.arrived, mapped: s.mapped, marching: s.marching, assignments: currentTasks(events)
+    arrived: s.arrived, mapped: s.mapped, marching: s.marching, assignments: currentTasks(events), shared: s.shared.map(({ title: name, read }) => ({ title: name, read }))
 });

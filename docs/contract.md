@@ -168,7 +168,7 @@ The GM dashboard exposes groupCheck, editSetup and history for the host dialogs.
 
 Travel, camping and hexploration use their own record, not a scene. `replay(setup, events)` in `src/journey/replay.js` rebuilds it. `setup` is `{ party: [{ id, speed, con }], hex: { terrain, travel?, road, river } }`, and `travel` is `open`, `difficult` or `greater`. A river lowers the encounter DC like a road, but the GM sets its `travel`, since going upriver is harder than down.
 
-Events: `interval { minutes, assignments: [{ actor, activityId }], eventId? }`, `hex { activity: "travel|reconnoiter|individual" }` (one of the day's activities for the whole party), `march`, `enter { hex, force? }`, `map`, `day { rest? }`, `void { target }`.
+Events: `interval { minutes, assignments: [{ actor, activityId }], eventId? }`, `hex { activity: "travel|reconnoiter|individual" }` (one of the day's activities for the whole party), `march`, `enter { hex, force? }`, `map`, `day { rest? }`, `share { title, read }` (players see it until the day ends), `void { target }`.
 
 `src/content/exploration.js` exports `activities` and `events`. In both, `gm` is private text, and an event's approaches use the library's `{ stat, label, adjust }`.
 
@@ -267,3 +267,11 @@ terms, DCs, degrees, settlements, refusals and other characters stay private.
 Events: `days { days }`, `group { data }`, `favor { group, kind, size, points?, ruinous? }`, `reputation { group, points }`, `organization { data }`, `recruit { delta }`, `base { base }`, `thread { data }`, `close { thread, read? }`, `show { target, on }`, `note { read?, gm? }`, `void { target }`. Any event can carry a private `reason`. When a journey or downtime ends, the GM adds its days with one `days` event.
 
 Send players only `publicView(state)`. It has a shown group's standing but not its points.
+
+## Long records
+
+Journeys, downtime, duels and campaigns share `src/records/index.js`. A record is `{ schema, id, kind, title, setup, events, live }`, stored like a scene under the `record` flag. `addEvent` refuses a step the rules would ignore, so a record holds only steps that did something. A reroll replaces its roll in place.
+
+A duel's events are in `src/duel/replay.js`: `initiative { actor, stat, total, trained }`, `focus { actor, tradition, trained }`, `second { actor }`, `tie { first }`, `next`, `end { why, winner }`, `void { target }`. Its setup is what `newDuel` takes.
+
+Commands through `ask`: the GM's `recordCreate { kind, title, setup }`, `recordEvent { record, event }` and `recordShare { record, on }`, and the players' `recordPropose { record, actor, text }`. A player's copy is `publicRecord(record, ownedIds)`, sent by socket to that player alone.

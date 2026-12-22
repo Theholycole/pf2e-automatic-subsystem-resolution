@@ -93,7 +93,7 @@ const share = (e) => ChatMessage.create({ content: `<section class="pf2e-subsyst
 const eventActions = (prefix) => {
     const of = (d) => catalog[prefix].find((e) => e.id === d.event) ?? (() => { throw new Refused("That event is gone."); })();
     return {
-        [`${prefix}Share`]: (w, d) => share(of(d)),
+        [`${prefix}Share`]: async (w, d) => { const e = of(d); if (prefix === "journey") await w.add({ type: "share", title: e.title, read: e.read }); await share(e); },
         [`${prefix}Check`]: (w, d) => { const e = of(d), way = e.approaches[Number(d.index)], lore = way.stat.startsWith("lore:"); extras.groupCheck({ title: `${e.title}: ${way.label}`, "way.0.stat": lore ? "lore" : way.stat, "way.0.lore": lore ? way.stat.slice(5) : "", "way.0.type": "level", "way.0.adjust": way.adjust ?? "standard" }); },
         [`${prefix}Idea`]: (w, d) => extras.groupCheck({ title: of(d).title })
     };

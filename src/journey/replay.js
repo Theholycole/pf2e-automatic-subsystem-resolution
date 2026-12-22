@@ -34,6 +34,8 @@ const APPLY = {
         checkHex(e.hex);
         s.hex = { ...e.hex }; s.hexes += 1; s.progress = 0; s.scouted = 0; s.mapped = false; s.arrived = false;
     },
+    // Something the GM read to the players. Their copy keeps the day's.
+    share(s, e) { if (typeof e.title !== "string" || !e.title.trim() || typeof (e.read ?? "") !== "string") refuse("Shared text needs a title."); s.shared.push({ title: e.title, read: e.read ?? "" }); },
     map(s) { if (s.scouted < crossing(travelOf(s.hex))) refuse("Reconnoiter the hex before mapping it."); s.mapped = true; },
     // Decided at the start of a day. It adds one Travel, or a full one for a party that needs two days for each.
     march(s) {
@@ -52,13 +54,13 @@ const APPLY = {
         }
         // Only a party that needs two days for an activity carries half of one over, and a day of rest adds nothing to it.
         const carried = s.perDay < 1 ? (s.marching ? s.held : e.rest ? Math.max(0, s.left - s.perDay) : Math.min(s.left, 0.5)) : 0;
-        s.day += 1; s.minutes = 0; s.left = carried + s.perDay; s.held = 0; s.marching = false;
+        s.day += 1; s.minutes = 0; s.shared = []; s.left = carried + s.perDay; s.held = 0; s.marching = false;
     }
 };
 export function replay(setup, events = []) {
     checkHex(setup.hex);
     const perDay = activitiesPerDay(slowest(setup.party.map((m) => m.speed)));
-    const s = { hex: { ...setup.hex }, party: setup.party.map((m) => ({ ...m, marched: 0, fatigued: false })), perDay, day: 1, minutes: 0, left: perDay, held: 0, hexes: 0, progress: 0, scouted: 0, mapped: false, arrived: false, marching: false, acted: false, ignored: [] };
+    const s = { hex: { ...setup.hex }, party: setup.party.map((m) => ({ ...m, marched: 0, fatigued: false })), perDay, day: 1, minutes: 0, left: perDay, held: 0, hexes: 0, progress: 0, scouted: 0, mapped: false, arrived: false, marching: false, acted: false, shared: [], ignored: [] };
     const { live, repeated } = readLog(events);
     s.ignored.push(...repeated.map((e) => ({ id: e?.id, why: "That was already recorded." })));
     for (const e of live) {
