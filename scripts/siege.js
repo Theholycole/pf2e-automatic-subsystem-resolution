@@ -44,8 +44,8 @@ async function fired(t, h, out) {
     await save(t, { ...h, state: out.state, at: roundOf(t) });
     if (out.result === "jammed") await post(t, `<section class="pf2e-subsystem-check"><header><h3>${foundry.utils.escapeHTML(t.name)}</h3><p>Misfire</p></header><p>It jams, and the attack is a critical failure.</p></section>`);
     if (out.result !== "exploded") return false;
-    const b = boxOf(t), near = t.parent.tokens.filter((x) => x.id !== t.id && x.actor && near(x, t, 30) && (() => { const c = boxOf(x); return gridFeet(Math.max(0, c.x - b.x - b.w + 5, b.x - c.x - c.w + 5), Math.max(0, c.y - b.y - b.h + 5, b.y - c.y - c.h + 5)) <= 30; })());
-    await post(t, boomCard({ name: t.name, boom: out.payload, hits: listed(near) })); await tellGM(t, near); return true;
+    const b = boxOf(t), caught = t.parent.tokens.filter((x) => x.id !== t.id && x.actor && near(x, t, 30) && (() => { const c = boxOf(x); return gridFeet(Math.max(0, c.x - b.x - b.w + 5, b.x - c.x - c.w + 5), Math.max(0, c.y - b.y - b.h + 5, b.y - c.y - c.h + 5)) <= 30; })());
+    await post(t, boomCard({ name: t.name, boom: out.payload, hits: listed(caught) })); await tellGM(t, caught); return true;
 }
 const COMMANDS = {
     // The GM picks the whole crew. A player only answers for their own characters.
