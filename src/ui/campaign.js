@@ -58,31 +58,40 @@ function standingChoice(group, kind, size, ruinous = false) {
 }
 
 export function reputation({groups = []} = {}) {
+    return root("reputation",title("GM only · Relationships","Reputation") + groupPanels(groups), "");
+}
+
+export function groupPanels(groups, extra = () => "") {
     const cards = groups.map(g => {
         const r = reputationAt(g.points), next = REPUTATIONS[REPUTATIONS.indexOf(r)+1];
         const actions = ["favor","disservice"].map(kind =>
             row(`<strong>${words(kind)}</strong>`, ...Object.keys(POINTS).map(size => standingChoice(g,kind,size))));
         return panel(g.name, row(badge(r.label + " · " + signed(g.points)),
             next ? esc(next.label + " at " + signed(next.at)) : "Highest standing") +
-            line(g.gm) + actions.join("") + `<details><summary>Exceptional changes</summary>
+            extra(g) + (g.gm ? `<div class="ss-private"><strong>GM only</strong>${line(g.gm)}</div>` : "") + actions.join("") + `<details><summary>Exceptional changes</summary>
             ${line("A ruinous major disservice wipes out positive standing, then costs 5 more points.")}
             ${row(standingChoice(g,"disservice","major",true),btn("reputationCustom","Choose point value",{group:g.id}))}</details>`);
     });
-    return root("reputation",title("GM only · Relationships","Reputation") +
-        row(btn("reputationAdd","Add group",{},true),"Preview each change before confirming it.") +
-        (cards.join("") || line("Start with a faction, community or patron the party has met.")), "");
+    return row(btn("reputationAdd","Add group",{},true),"Preview each change before confirming it.") +
+        (cards.join("") || line("Start with a faction, community or patron the party has met."));
 }
 
 const breakdown = rows => rows.map(r => r.count + " at level " + r.level).join(" · ") || "None";
-export function leadership({state:s, level, statLabel = stat}) {
+export function leadership(options) {
+    const {state:s} = options;
+    return root("leadership",title("GM only · Organization level " + (organizationFor(s.followers)?.level ?? 0),s.name) +
+        organizationPanels(options), "");
+}
+
+export function organizationPanels({state:s, level, statLabel = stat}) {
     const org = organizationFor(s.followers), next = toNextLevel(s.followers);
     const roster = members(s.followers), scope = ["leadership",s.id,s.followers];
     const metrics = row(badge("Followers · " + s.followers), badge("Lieutenants · " + lieutenantsFor(s.followers)),
         next != null ? badge(next + " more for level " + ((org?.level ?? 0) + 1)) : badge("Highest level"));
     const change = form(row(number("count","Followers",1,1,Number.MAX_SAFE_INTEGER,scope),
         btn("leadRecruit","Recruit",{},true),s.followers ? btn("leadLose","Record losses") : ""));
-    const required = org && needsBase(org.level) && !s.base;
-    const base = panel("Base of operations", line(s.base || (required ?
+    const required = org && needsBase(org.level) && !s.base?.trim();
+    const base = panel("Base of operations", line(s.base?.trim() || (required ?
         "Choose a base from level 6 unless the story calls for an exception. A caravan can serve." :
         "A headquarters can be stationary or mobile.")) + btn("leadBase",s.base ? "Edit base" : "Choose base"),required);
     const people = org ? `<details><summary>Estimated membership by level</summary>
@@ -92,6 +101,5 @@ export function leadership({state:s, level, statLabel = stat}) {
         line("Party level " + level + " sets check DCs. Announce windfalls before optional checks.") +
         events.filter(e => e.levels[0] <= org.level && org.level <= e.levels[1])
             .map(e => eventCard(e,level,statLabel,"lead")).join("") : line("Choose a party level from 1 to 20 to see checks."));
-    return root("leadership",title("GM only · Organization level " + (org?.level ?? 0),s.name) +
-        panel("Membership",metrics + change + people) + base + prompts, "");
+    return panel("Membership",metrics + change + people) + base + prompts;
 }

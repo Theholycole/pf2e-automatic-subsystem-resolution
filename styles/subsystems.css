@@ -135,3 +135,8 @@
 .pf2e-ss:is(.ss-downtime, .ss-leadership) [data-form] > .ss-row { align-items: flex-end; }
 .pf2e-ss.ss-downtime [data-form] input[type=number] { max-width: 10em; }
 .pf2e-ss.ss-downtime .ss-approach > .ss-row:empty { display: none; }
+
+.pf2e-ss.ss-campaign [data-form] > .ss-row { align-items: flex-end; }
+.pf2e-ss.ss-campaign input[type=number] { max-width: 10em; }
+.pf2e-ss.ss-campaign .ss-approach > summary .ss-badge { margin-right: .4em; }
+.pf2e-ss.ss-campaign article.ss-approach > strong { margin-right: .5em; }
