@@ -140,7 +140,7 @@ async function strike(plan, event) {
     // No damage for a miss. Without a target the GM decides whether it hit.
     if (!rolled || rolled.degreeOfSuccess < 2) return;
     const critical = rolled.degreeOfSuccess === 3;
-    await ChatMessage.create({ content: `<section class="pf2e-subsystem-check"><header><h3>${foundry.utils.escapeHTML(plan.title)}</h3><p>${critical ? "Critical hit, damage already doubled" : "Ram damage"}</p></header><p>@Damage[${critical ? `(2*(${plan.damage}))` : `(${plan.damage})`}[${plan.type}]]</p></section>`, speaker: { alias: plan.title } });
+    await ChatMessage.create({ content: `<section class="pf2e-subsystem-check"><header><h3>${foundry.utils.escapeHTML(plan.title)}</h3><p>${critical ? "Critical hit: apply the damage with the double button" : "Ram damage"}</p></header><p>@Damage[(${plan.damage})[${plan.type}]]</p></section>`, speaker: { alias: plan.title } });
 }
 
 class SiegeWindow extends SubsystemWindow {
