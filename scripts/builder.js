@@ -140,7 +140,7 @@ class CheckWindow extends SubsystemWindow {
     // The party, plus whatever tokens are selected. A selected token stands for itself, so copies of one creature roll apart.
     get people() {
         const list = new Map(members().map((a) => [a.uuid, { id: a.uuid, name: a.name, on: true }]));
-        for (const t of canvas.tokens?.controlled ?? []) if (t.actor && !list.has(t.actor.uuid) && t.actor.type !== "party") list.set(t.actor.uuid, { id: t.actor.uuid, name: t.document.name, on: true });
+        for (const t of canvas.tokens?.controlled ?? []) if (t.actor && !list.has(t.actor.uuid) && t.actor.type !== "party") list.set(t.actor.uuid, { id: t.document.uuid, name: t.document.name, on: true });
         return [...list.values()];
     }
     html() { return checkForm({ people: this.people, level: partyLevel(members()), stats: this.stats, errors: this.errors, values: this.values, statLabel }); }
