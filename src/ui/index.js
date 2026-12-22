@@ -8,35 +8,17 @@ import { rosterOptions } from "../builder/roster.js";
 import { spent } from "../engine/project.js";
 import { places } from "../content/index.js";
 
-const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-})[c]);
-const words = value => String(value).replace(/([a-z])([A-Z])/g,"$1 $2").replaceAll("-", " ").replace(/^./, s=>s.toUpperCase());
-const stat = s => s.startsWith("lore:") ? words(s.slice(5)) + " Lore" : words(s);
-const attrs = data => Object.entries(data).map(([k,v]) => ` data-${k}="${esc(v)}"`).join("");
-const btn = (action, label, data = {}, primary = false) =>
-    `<button type="button" data-do="${action}"${attrs(data)}${primary ? ' class="ss-primary"' : ""}>${esc(label)}</button>`;
+import { esc, words, stat, attrs, btn, line, badge, row, title, root, nameOf, keep, form, grid,
+    text, select, list, labels, number, eventCard, replayFeedback } from "./parts.js";
+export { downtime } from "./downtime.js";
+export { duel, reputation, leadership } from "./campaign.js";
+
 const guidance = n => line(n.gm) + (n.creative?.length ? line("Alternative — " + n.creative[0]) : "") + (n.fail ? line("Setback — " + n.fail) : "");
-const line = text => text ? `<p>${esc(text)}</p>` : "";
-const badge = text => `<span class="ss-badge">${esc(text)}</span>`;
-const row = (...items) => `<div class="ss-row">${items.join("")}</div>`;
-const title = (kicker, name) => `<header class="ss-heading"><span>${esc(kicker)}</span><h2>${esc(name)}</h2></header>`;
-const root = (view, body, scene) => `<section class="pf2e-ss ss-${view}" data-scene="${esc(scene)}">${body}</section>`;
-const nameOf = (names, actor) => Object.hasOwn(names,actor) ? names[actor] : "Character";
 const round = (s, rounds) => s.round == null ? "" : badge("Round " + s.round + (rounds ? " / " + rounds : ""));
 const metrics = (s, system, rounds) => row(round(s,rounds), badge(words(s.status)),
     s.points != null && ["research","custom","diminishing"].includes(system) ? badge(SYSTEMS[system].unit + "s " + s.points) : "",
     s.awareness != null && system === "infiltration" ? badge("Awareness " + s.awareness) : "",
     s.chase?.pursuers != null ? badge(s.chase.party < s.chase.pursuers ? "Behind by " + (s.chase.pursuers - s.chase.party) : "Party lead " + (s.chase.party - s.chase.pursuers)) : "");
-const keep = (scope, key) => `name="${esc(key)}" data-keep="${esc(JSON.stringify([scope,key]))}"`;
-const form = body => `<div data-form>${body}</div>`;
-const grid = (...fields) => `<div class="ss-fields">${fields.join("")}</div>`;
-const text = (scope, name, label) => `<label>${esc(label)}<input ${keep(scope,name)} maxlength="500"></label>`;
-const select = (key, label, value, entries, scope = "builder") => `<label>${esc(label)}<select ${keep(scope,key)}>${entries.map(([id,v]) =>
-    `<option value="${esc(id)}"${value === id ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`;
-const list = keys => keys.map(k => [k, words(k)]);
-const labels = map => Object.entries(map).map(([k,v]) => [k,v.label]);
-const number = (key,label,value,min,max,scope="builder") => `<label>${esc(label)}<input type="number" step="1" min="${esc(min)}" max="${esc(max)}" ${keep(scope,key)} value="${esc(value)}"></label>`;
 
 function actions(node, dc, statLabel) {
     return `<ul class="ss-ways">${[...(node.approaches ?? []),...(node.discover ?? [])].map(w =>
@@ -243,18 +225,6 @@ const journeyProgress = (label, count, total) =>
     `<div><strong>${esc(label)}</strong> · ${esc(count)} / ${esc(total)}
     <progress aria-label="${esc(label)}" max="${esc(total)}" value="${esc(count)}"></progress></div>`;
 
-function journeyEvent(e, level, statLabel) {
-    const data = { event: e.id };
-    const ways = e.approaches.map((way, index) => {
-        const dc = resolveDC({ type: "level", adjust: way.adjust }, { level });
-        return `<li>${row(btn("journeyCheck", statLabel(way.stat) + " · DC " + dc, { ...data, index }), esc(way.label))}</li>`;
-    });
-    return `<details class="ss-panel"><summary>${badge(words(e.kind))} ${esc(e.title)}</summary>
-        ${line(e.read)}${row(btn("journeyShare","Share introduction",data),btn("journeyIdea","Other approach",data))}
-        <div class="ss-private"><strong>GM only</strong>${line(e.gm)}
-        <ul class="ss-ways">${ways.join("")}</ul>
-        ${[...DEGREES].reverse().map(d => `<p><strong>${words(d)}</strong> · ${esc(e.outcomes[d])}</p>`).join("")}</div></details>`;
-}
 
 function assignments(s, names, current, mode) {
     const hex = mode === "hex";
@@ -276,14 +246,6 @@ function assignments(s, names, current, mode) {
     return form(grid(...rows) + controls) + `<details><summary>Activity reminders</summary><ul class="ss-ways">${help}</ul></details>`;
 }
 
-function journeyFeedback(ignored) {
-    if (!ignored?.length) return "";
-    const earlier = ignored.slice(0, -1).reverse();
-    return `<aside class="ss-panel ss-prompt" role="status"><strong>Last action skipped during replay</strong>
-        ${line(ignored.at(-1).why)}
-        ${earlier.length ? `<details><summary>Earlier skipped actions (${earlier.length})</summary>
-            <ul>${earlier.map(e => `<li>${esc(e.why)}</li>`).join("")}</ul></details>` : ""}</aside>`;
-}
 
 export function journey({ state: s, names = {}, assignments: current = [], level, statLabel = stat }) {
     const fresh = !s.acted && !s.minutes && !s.marching;
@@ -294,7 +256,7 @@ export function journey({ state: s, names = {}, assignments: current = [], level
     const clock = Math.floor(s.minutes / 60) + " h " + (s.minutes % 60) + " min elapsed";
     const eligible = journeyEvents.filter(e => (!e.terrains.length || e.terrains.includes(s.hex.terrain))
         && e.levels[0] <= level && level <= e.levels[1]);
-    const events = eligible.sort((a,b) => b.terrains.length - a.terrains.length).map(e => journeyEvent(e,level,statLabel));
+    const events = eligible.sort((a,b) => b.terrains.length - a.terrains.length).map(e => eventCard(e,level,statLabel));
     const day = row(badge(s.left === 0.5 ? "½ activity left" : s.left + (s.left === 1 ? " activity left" : " activities left")), badge(clock),
         s.marching ? badge("Forced march · Travel only") : "", s.mapped ? badge("Mapped · navigation DC −2") : "");
     const buttons = row(s.arrived ? btn("journeyEnter","Choose next hex",{},true)
@@ -305,7 +267,7 @@ export function journey({ state: s, names = {}, assignments: current = [], level
     const individual = available && !s.marching ? `<details><summary>Spend an activity separately</summary>
         <p>Each character chooses a task. Spend one hexploration activity for the whole group.</p>
         ${assignments(s,names,[],"hex")}</details>` : "";
-    return root("journey", title("Day " + s.day + " · Hex " + (s.hexes + 1), terrain) + day + journeyFeedback(s.ignored) +
+    return root("journey", title("Day " + s.day + " · Hex " + (s.hexes + 1), terrain) + day + replayFeedback(s.ignored) +
         `<div class="ss-panel">${grid(journeyProgress("Travel",s.progress,s.cost),journeyProgress("Reconnoiter",s.scouted,s.scoutCost))}
         ${s.left === 0.5 ? line("Half an activity is available. A full activity takes two ordinary travel days.") : ""}
         ${s.arrived ? line("Crossing complete. Choose the next hex before travelling farther.") : ""}
