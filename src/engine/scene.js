@@ -134,7 +134,7 @@ export function replay(setup, events = []) {
             if (state.status === "running" && limit && state.round > limit) state.status = setup.system === "chase" ? "failed" : "ended";
         } else if (e.type === "adjust") {
             if (e.track === "awareness") state.awareness = Math.max(0, state.awareness + e.delta);
-            else if (e.track === "pursuers" && state.chase) state.chase.pursuers = Math.max(0, (state.chase.pursuers ?? 0) + e.delta);
+            else if (e.track === "pursuers" && state.chase) state.chase.pursuers = Math.max(-1, (state.chase.pursuers ?? 0) + e.delta);
             else if (e.node) credit(e.node, e.delta, e.actor, e.id);
             else state.points = Math.max(setup.floor ?? 0, state.points + e.delta);
         } else if (e.type === "open") { if (nodes[e.node]) nodes[e.node].open = e.open !== false; }

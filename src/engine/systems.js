@@ -10,7 +10,7 @@ export const SYSTEMS = {
         awareness: { criticalSuccess: 0, success: 0, failure: 1, criticalFailure: 2 }, onePerRound: true, edge: true }
 };
 export const CHASE_KINDS = {
-    flee: { label: "Run away", party: 1, pursuers: 0 },
+    flee: { label: "Run away", party: 0, pursuers: -1 },
     pursue: { label: "Chase down", party: 0, pursuers: 1 },
     clock: { label: "Beat the clock", party: 0, pursuers: null },
     race: { label: "Competitive chase", party: 0, pursuers: 0 }

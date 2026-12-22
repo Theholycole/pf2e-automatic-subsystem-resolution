@@ -57,13 +57,13 @@ test("infiltration: an Edge Point turns a failure into a success once; a dud doe
 });
 test("chase: excess points are lost, and those who haven't acted face the next obstacle", () => {
     const setup = base("chase", { chase: { kind: "flee" }, nodes: ["o0", "o1", "o2", "o3", "o4", "o5"].map((id) => ({ id, title: id, need: 3, approaches: [] })) });
-    const st = replay(setup, [act("a", "o1", "criticalSuccess"), act("b", "o1", "criticalSuccess"), act("c", "o2", "success"), act("a", "o2", "success")]);
-    assert.equal(st.nodes.o1.points, 3); assert.equal(st.nodes.o2.points, 1); assert.equal(st.chase.party, 2); assert.equal(st.ignored.length, 1);
+    const st = replay(setup, [act("a", "o0", "criticalSuccess"), act("b", "o0", "criticalSuccess"), act("c", "o1", "success"), act("a", "o1", "success")]);
+    assert.equal(st.nodes.o0.points, 3); assert.equal(st.nodes.o1.points, 1); assert.equal(st.chase.party, 1); assert.equal(st.ignored.length, 1);
 });
 test("chase: caught when the pursuers reach the same obstacle; passing costs a point, never below 0", () => {
     const setup = base("chase", { chase: { kind: "flee" }, nodes: ["o0", "o1", "o2"].map((id) => ({ id, title: id, need: 3, approaches: [] })) });
     const st = replay(setup, [{ id: "p", type: "pass", actor: "a" }, round()]);
-    assert.equal(st.nodes.o1.points, 0); assert.equal(st.status, "failed");
+    assert.equal(st.nodes.o0.points, 0); assert.equal(st.status, "failed");
 });
 test("voiding a roll replays everything after it", () => {
     const setup = base("custom", { nodes: [{ id: "x", title: "X", approaches: [] }], thresholds: [{ at: 2 }] });

@@ -11,10 +11,12 @@ const { ApplicationV2, DialogV2 } = foundry.applications.api;
 const namesOf = (ids) => Object.fromEntries(ids.map((id) => [id, game.actors.get(id)?.name ?? "Missing character"]));
 const number = (v) => (v === "" || v == null ? null : Number(v));
 const open = new Map();
+let listWindow = null;
+export const setListWindow = (app) => { listWindow = app; };
 const valueOf = (el) => (el.type === "checkbox" ? el.checked : el.value);
 const buttonKey = (button) => JSON.stringify(Object.entries(button.dataset).sort());
 
-class SubsystemWindow extends ApplicationV2 {
+export class SubsystemWindow extends ApplicationV2 {
     static DEFAULT_OPTIONS = { classes: ["pf2e-subsystem"], window: { resizable: true, icon: "fa-solid fa-flag-checkered" }, position: { width: 720, height: 760 } };
     constructor(scene, options = {}) { super({ ...options, id: `${MODULE_ID}-${scene}` }); this.scene = scene; this.pending = new Set(); this.sent = new Map(); }
     async _renderHTML() { return this.html(); }
@@ -93,6 +95,7 @@ export function openScene(id) {
     const app = open.get(id); app.render({ force: true }); return app;
 }
 export function startWindows() {
+    Hooks.on(`${MODULE_ID}.changed`, () => { if (listWindow?.rendered) listWindow.render(); });
     const known = new Set(views.keys());
     Hooks.on(`${MODULE_ID}.changed`, (id) => {
         for (const [scene, app] of open) if (!id || scene === id) { if (game.user.isGM ? readScene(scene) : views.has(scene)) app.render(); else app.close(); }
