@@ -34,3 +34,12 @@ test("available actions respect arrival, elapsed time, slow parties and forced m
     assert.match(forced,/data-activity="travel"/);
     assert.doesNotMatch(forced,/journeyInterval|data-activity="reconnoiter"|journeyRest|data-activity="individual"/);
 });
+
+test("Subsist is offered for individual hex work, outside the minute clock", () => {
+    const [hex, clock] = draw().split("<h3>Exploration clock</h3>");
+    assert.match(hex, /value="subsist"/);
+    assert.doesNotMatch(clock, /value="subsist"|value="fortify-camp"/);
+    for (const id of ["track","cover-tracks","follow-the-expert","sustain-an-effect","sense-direction","refocus"]) {
+        assert.ok(clock.includes('value="' + id + '"'));
+    }
+});

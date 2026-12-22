@@ -259,7 +259,7 @@ function journeyEvent(e, level, statLabel) {
 function assignments(s, names, current, mode) {
     const hex = mode === "hex";
     const choices = activities.filter(a => !a.group && (hex ? a.hex && (a.id !== "map-the-area" || s.scouted >= s.scoutCost)
-        : a.id !== "map-the-area" && a.id !== "fortify-camp"));
+        : a.interval));
     const options = [["", hex ? "Other activity" : "No assignment"], ...choices.map(a =>
         [a.id, a.label + (a.minutes && !hex ? " · " + a.minutes + " min" : "") + (a.check?.secret ? " · secret" : "")])];
     const scope = JSON.stringify([mode,s.day,s.hexes]);
