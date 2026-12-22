@@ -99,6 +99,19 @@ Every change goes through `run(record, name, args, by)` in `src/engine/commands.
 
 The record also holds `live` (players can see it), `handled` and `proposals`. An accepted idea becomes an approach with `for: actorId`, which only that character's player sees, or an approach for everyone when the GM saves it.
 
+## Screens
+
+`src/ui/index.js` exports pure functions that return HTML:
+
+- `dashboard({ record, state, waiting, names, statLabel })` for the GM
+- `playerCard({ view, names, myActors, statLabel })` for a player
+
+`names` maps actor id to name. Escape every string. `scripts/windows.js` runs the buttons:
+
+- A button has `data-do="<action>"` and its arguments as data attributes. Inside a `data-form` box, the named fields join them.
+- Give a field a unique `data-keep` so a redraw keeps what's typed.
+- GM actions: `live round roll result works pass undo adjust open show reveal dismiss fact answer status restart`. Player actions: `roll propose pass`.
+
 ## Hidden information
 
 Tested on Foundry 14.367 with a GM, a second GM and a player (2026-12-22):
