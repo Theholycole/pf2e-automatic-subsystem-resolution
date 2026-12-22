@@ -55,6 +55,7 @@ test("exploring first rules out a march and a full rest, and resting earns a slo
     const walk = () => ev("interval", { minutes: 60, assignments: [] });
     assert.equal(replay(setup(), [walk(), ev("march")]).marching, false); assert.equal(replay(setup(), [walk(), ev("day", { rest: true })]).day, 1);
     assert.equal(replay(setup(), [walk(), ev("day"), ev("march")]).marching, true);
+    assert.equal(replay(setup(), [ev("march"), ev("interval", { minutes: 10, assignments: [{ actor: "a", activityId: "search" }] })]).minutes, 0); assert.equal(replay(setup(), [ev("march"), walk()]).minutes, 60);
     assert.equal(replay(setup(10), [ev("day", { rest: true })]).left, 0.5); assert.equal(replay(setup(10), [ev("day"), ev("day", { rest: true })]).left, 1);
 });
 test("a party that can't move can't march, and bad times and hexes are refused", () => {

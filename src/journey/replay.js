@@ -11,7 +11,9 @@ const checkHex = (hex) => {
 
 const APPLY = {
     // Everyone's exploration activity happens in the same stretch of time, so the clock moves once.
-    interval(s, e) { if (!Number.isInteger(e.minutes) || e.minutes <= 0) refuse("An interval needs a whole number of minutes."); s.minutes += e.minutes; },
+    interval(s, e) { if (!Number.isInteger(e.minutes) || e.minutes <= 0) refuse("An interval needs a whole number of minutes.");
+        if (s.marching && e.assignments?.length) refuse("On a forced march the party can only Travel.");
+        s.minutes += e.minutes; },
     // One of the day's hexploration activities: Travel or Reconnoiter together, or something different for each character.
     hex(s, e) {
         if (s.marching && e.activity !== "travel") refuse("On a forced march the party can only Travel.");
