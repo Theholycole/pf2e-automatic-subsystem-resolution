@@ -23,9 +23,11 @@ export function verdictOf(check) {
 }
 function cardHTML(check) {
     const v = verdictOf(check), secret = check.secret;
+    // A secret check stays open until everyone has rolled: closing it at the first success would give the result away.
+    const closed = secret ? check.actors.every((a) => check.results[a.id]) : v.done;
     const rows = check.actors.map((a) => { const r = check.results[a.id]; return `<li data-actor="${esc(a.id)}"><span class="name">${esc(a.name)}${check.lead === a.id ? " (leader)" : ""}</span><span class="result ${r && !secret ? r.degree : ""}">${r ? secret ? "Rolled" : NAMES[r.degree] : "Not rolled"}</span></li>`; }).join("");
-    const buttons = v.done ? "" : check.stats.map((s) => `<button type="button" data-subsystem-roll="${esc(s.stat)}">${esc(statLabel(s.stat))}${check.showDC ? ` DC ${s.dc}` : ""}</button>`).join("");
-    return `<section class="pf2e-subsystem-check"><header><h3>${esc(check.title)}</h3><p>${esc(GROUP_MODES[check.mode].label)}</p></header>${check.text ? `<p>${esc(check.text)}</p>` : ""}<ul>${rows}</ul><p class="verdict">${secret ? v.done ? "Everyone has rolled" : "Waiting for rolls" : esc(verdictText(check, v))}</p><div class="buttons">${buttons}</div></section>`;
+    const buttons = closed ? "" : check.stats.map((s) => `<button type="button" data-subsystem-roll="${esc(s.stat)}">${esc(statLabel(s.stat))}${check.showDC ? ` DC ${s.dc}` : ""}</button>`).join("");
+    return `<section class="pf2e-subsystem-check"><header><h3>${esc(check.title)}</h3><p>${esc(GROUP_MODES[check.mode].label)}</p></header>${check.text ? `<p>${esc(check.text)}</p>` : ""}<ul>${rows}</ul><p class="verdict">${secret ? closed ? "Everyone has rolled" : "Waiting for rolls" : esc(verdictText(check, v))}</p><div class="buttons">${buttons}</div></section>`;
 }
 // spec: { title, text?, mode, actors: [id | { id, side }], stats: [{ stat, dc: DC spec }], level?, needed?, lead?, secret?, showDC? }
 export async function postCheck(spec) {
