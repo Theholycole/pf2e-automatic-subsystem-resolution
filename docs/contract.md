@@ -41,7 +41,7 @@ State is never stored. `replay(setup, events)` rebuilds it, and a `void` event c
   edge: [{ id, title, dud }] }
 ```
 
-`system` is one of `custom`, `diminishing`, `influence`, `research`, `chase`, `infiltration`. `read` is safe for players. `gm` never leaves the GM's client.
+`system` is one of `custom`, `diminishing`, `influence`, `research`, `chase`, `infiltration`. `read` is safe for players. `gm` stays out of player views. See the journal delivery limits below.
 
 ### Node (an obstacle, NPC, research source, complication or opportunity)
 
@@ -49,7 +49,7 @@ State is never stored. `replay(setup, events)` rebuilds it, and a `void` event c
 { id, kind: "obstacle|npc|source|complication|opportunity", title, read, gm,
   mode: "group|individual", need: 3, max: null, optional: false, locked: false, hidden: false, dcShift: 0,
   approaches: [Approach], points: { criticalFailure: -1 }, thresholds: [],
-  facts: [{ id, category: "skill|bias|resistance|weakness", text, falseText }], discover: [Approach] }
+  facts: [{ id, category: "skill|bias|resistance|weakness|trigger", text, falseText }], discover: [Approach] }
 ```
 
 - `need`: points that finish it. `max`: the most a research source can give.
@@ -110,7 +110,7 @@ The record also holds `live` (players can see it), `handled` and `proposals`. An
 
 - A button has `data-do="<action>"` and its arguments as data attributes. Inside a `data-form` box, the named fields join them.
 - Give a field a unique `data-keep` so a redraw keeps what's typed.
-- GM actions: `live round roll result works pass undo adjust open show reveal dismiss fact answer status restart`. Player actions: `roll propose pass`.
+- GM actions: `live round roll result discoverResult works pass undo adjust open show reveal dismiss fact answer status restart`. Player actions: `roll propose pass`.
 
 ## Hidden information
 
@@ -129,3 +129,31 @@ So Foundry has no private storage. A scene is kept as a journal entry only GMs o
 Windows and cards for players are built only from `publicView`, sent to each player with `recipients`. A window for players must never read the journal.
 
 A roll gets its DC when the player clicks, passed to PF2e with `visible: false` unless the GM shows DCs. PF2e then applies feats, rerolls and secret checks itself.
+
+## Builder and window adapter
+
+`src/builder/index.js` exports `generate(options, library?, random?)` and `reroll(setup, nodeId, options?, library?, random?)`. Options include system, level (1–20), party (actor IDs), partySize (when a roster isn't available), place, length (short, medium, long), count, difficulty (easy, standard, hard), chaseKind and title. Omit count for a recommended length. Convert numeric form fields before calling. Assign a real roster before starting a size-only draft. Regenerate if the party size changes.
+
+Generated scenes have a `builder` property for draft options and the last assigned serial. Use `entryId` for the original library reference. Nodes and facts have separate scene IDs. Complications carry a trigger fact. NPCs have Discover choices and two thresholds. A template can provide `reveal` as suggested text for GM review. GM notes are never used as a fallback for this field. The default flee start is party index 0 and pursuer index −1, preserving the first playable obstacle. Generated point targets, durations and tier scaling are editable GM suggestions.
+
+Pass `{record}` to reroll for saved drafts. Reject replacement in the shell and GM edit handler when live or events are present. A bare setup is a preparation draft. A replacement preserves other nodes, the slot's numeric constraints, and edited research clue text. Verify that the replacement's new clue fits the story. A missing alternative throws RangeError. The built-in set allows 10 obstacles or 4 contacts/sources with at least one replacement available.
+
+### Builder shell
+
+Use the named export `builder({ options, roster, setup, notes, preparing, statLabel })` in `src/ui/index.js`. Start with options, roster and statLabel. The roster is an array of { id, name, level } for party characters. With a nonempty roster every character starts selected unless options.party or an existing draft roster specifies a subset. The form supplies one boolean field named `member.<id>` per character. On checkbox change redraw with the updated fields in options. Pass the roster to generate via `generate({ ...fields, roster })` after parsing count and dropping blanks. It derives party IDs, size and the rounded mean character level, matching PF2e 8.6.1. The same computation is exported as rosterOptions(roster, fields). Empty selection is refused. Without roster data, supply the party explicitly and use the numeric fields. Keep options and the last generated preview in window state. Set preparing to false once a record has ever started. Pass statLabel to all three screens.
+
+| data-do | Data and action |
+|---|---|
+| generate | The nearest data-form supplies title, system, place, level, partySize, length, difficulty, count and chaseKind for a chase. Supply roster separately. Parse numbers and omit blank count. Call generate, stash the resulting setup and notes, and redraw. Confirm before replacing hand edits. |
+| library | Same fields. Browse local library entries filtered by system and place. Leave the preview untouched. |
+| editNode | Use data-node to open that challenge in a draft editor. Keep IDs when editing. |
+| replaceNode | Use data-node with reroll on the current setup. Reopen that panel after redraw. |
+| editSetup | Edit participants, timing, visibility, thresholds and subsystem rules on the draft. |
+| saveDraft | Validate and save the preview with create or edit. Keep it private. |
+| start | Require the roster and a valid preview. Save once, then send live and open the dashboard. |
+
+On system change, read the form and refresh chase-specific fields. Preview actions use the generated setup. Warn before saving or starting if the generation fields have changed without regenerating. Preserve edits to fields while unrelated work is pending.
+
+### Live screens
+
+The GM dashboard exposes groupCheck, editSetup and history for the host dialogs. The builder uses editNode for Edit and library for Browse challenges. Each eligible character has direct roll and degree buttons for each approach. Manual Discover uses discoverResult, which routes to discover without awarding progress. Manual result routes to attempt. Actor, node and approach are button data, as is degree when entering a result. Fact sharing is labelled for everyone because the current reveal action is public to the scene. Keep the participants' eligible choices, text and DC labels escaped at any subsequent insertion. Undo operates on recorded events and cannot retract a reveal.
