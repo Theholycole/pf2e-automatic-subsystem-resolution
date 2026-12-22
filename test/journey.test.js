@@ -51,3 +51,9 @@ test("a day with a march or an activity isn't a day of rest, and travel stops at
     const far = replay(setup(60), [travel(), travel()]); assert.equal(far.progress, 1); assert.equal(far.left, 3);
     assert.equal(replay(setup(60), [travel(), ev("enter", { hex: { terrain: "plains" } }), travel()]).left, 2);
 });
+test("exploring first rules out a march and a full rest, and resting earns a slow party no travel", () => {
+    const walk = () => ev("interval", { minutes: 60, assignments: [] });
+    assert.equal(replay(setup(), [walk(), ev("march")]).marching, false); assert.equal(replay(setup(), [walk(), ev("day", { rest: true })]).day, 1);
+    assert.equal(replay(setup(), [walk(), ev("day"), ev("march")]).marching, true);
+    assert.equal(replay(setup(10), [ev("day", { rest: true })]).left, 0.5); assert.equal(replay(setup(10), [ev("day"), ev("day", { rest: true })]).left, 1);
+});

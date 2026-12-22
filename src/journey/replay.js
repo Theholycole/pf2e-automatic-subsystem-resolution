@@ -42,8 +42,8 @@ const APPLY = {
             if (e.rest) { m.marched = 0; m.fatigued = false; continue; }
             if (s.marching && ++m.marched > safeMarchDays(m.con)) m.fatigued = true;
         }
-        // Only a party that needs two days for an activity carries half of one over.
-        const carried = s.perDay < 1 ? (s.marching ? s.held : Math.min(s.left, 0.5)) : 0;
+        // Only a party that needs two days for an activity carries half of one over, and a day of rest adds nothing to it.
+        const carried = s.perDay < 1 ? (s.marching ? s.held : e.rest ? Math.max(0, s.left - s.perDay) : Math.min(s.left, 0.5)) : 0;
         s.day += 1; s.minutes = 0; s.left = carried + s.perDay; s.held = 0; s.marching = false;
     }
 };
@@ -54,7 +54,7 @@ export function replay(setup, events = []) {
     for (const e of events) {
         if (e.type === "void" || voided.has(e.id)) continue;
         // Each step checks before it changes anything, so one it refuses leaves the state as it was.
-        try { if (!Object.hasOwn(APPLY, e.type)) refuse(`Unknown event ${e.type}`); APPLY[e.type](s, e); s.acted = e.type === "day" ? false : s.acted || e.type === "hex"; }
+        try { if (!Object.hasOwn(APPLY, e.type)) refuse(`Unknown event ${e.type}`); APPLY[e.type](s, e); s.acted = e.type === "day" ? false : s.acted || e.type === "hex" || e.type === "interval"; }
         catch (error) { if (!(error instanceof RangeError)) throw error; s.ignored.push({ id: e.id, why: error.message }); }
     }
     s.cost = crossing(travelOf(s.hex), s.hex); s.scoutCost = crossing(travelOf(s.hex));
