@@ -16,6 +16,7 @@ export const reputationAt = (points) => REPUTATIONS.findLast((r) => clamp(points
 export function change(points, { kind, size, points: worth = POINTS[size], ruinous = false }) {
     if (!["favor", "disservice"].includes(kind) || !Object.hasOwn(POINTS, size)) throw new RangeError("Choose a favor or a disservice, and how big it was.");
     if (!Number.isInteger(worth) || worth < 0) throw new RangeError("Reputation Points are whole numbers.");
+    if (!Number.isInteger(points)) throw new RangeError("Reputation Points are whole numbers.");
     const now = clamp(points), counted = reputationAt(now)[kind === "favor" ? "up" : "down"].includes(size);
     const after = !counted ? now : kind === "favor" ? now + worth : ruinous && size === "major" ? Math.min(now, 0) - 5 : now - worth;
     return { points: clamp(after), change: clamp(after) - now, counted };

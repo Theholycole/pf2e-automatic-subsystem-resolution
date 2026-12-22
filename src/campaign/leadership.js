@@ -27,7 +27,7 @@ export function spread(count, [low, high]) {
 export const members = (followers) => { const r = organizationFor(followers); return !r ? { followers: [], lieutenants: [] } : { followers: spread(followers, [0, r.followerLevel]), lieutenants: r.lieutenantLevels ? spread(lieutenantsFor(followers), r.lieutenantLevels) : [] }; };
 // Recruiting or losing followers: { followers, from, to } with the levels before and after.
 export function recruit(followers, delta) {
-    if (!Number.isInteger(delta)) throw new RangeError("Followers are whole people.");
+    if (!Number.isInteger(followers) || followers < 0 || !Number.isInteger(delta)) throw new RangeError("Followers are whole people.");
     const now = Math.max(0, followers + delta);
     return { followers: now, from: organizationFor(followers)?.level ?? 0, to: organizationFor(now)?.level ?? 0 };
 }

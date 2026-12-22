@@ -27,7 +27,7 @@ test("tradition focus: counters its own tradition, and changes only with trainin
 });
 test("a duelist never sees what the other rolled, not even through their own reaction", () => {
     const view = D.duelView(both("combat", roll("intimidation", 20), roll("perception", 15)), "a"), text = JSON.stringify(view);
-    assert.doesNotMatch(text, /perception|15|"stronger":true/); assert.equal(view.own.stat, "intimidation"); assert.equal(D.duelView(both("combat", roll("deception", 3), roll("deception", 4))).own, null);
+    assert.doesNotMatch(text, /perception|15|stronger/); assert.equal(view.own.stat, "intimidation"); assert.equal(D.duelView(both("combat", roll("deception", 3), roll("deception", 4))).own, null);
 });
 test("a duel ends once, the agreed way or by cheating", () => {
     const d = D.newDuel({ kind: "combat", duelists: ["a", "b"], ends: ["firstBlood"] });
@@ -39,5 +39,10 @@ test("reputations change at the printed points", () => {
 test("small favors stop counting with a group that already likes them", () => {
     assert.deepEqual(change(4, { kind: "favor", size: "minor" }), { points: 5, change: 1, counted: true }); assert.equal(change(5, { kind: "favor", size: "minor" }).counted, false);
     assert.equal(change(15, { kind: "favor", size: "moderate" }).counted, false); assert.equal(change(30, { kind: "disservice", size: "minor" }).counted, false); assert.equal(change(-15, { kind: "disservice", size: "moderate" }).counted, false);
-    assert.equal(change(48, { kind: "favor", size: "major" }).points, 50); assert.equal(change(20, { kind: "disservice", size: "major", ruinous: true }).points, -5); assert.equal(change(-10, { kind: "disservice", size: "major", ruinous: true }).points, -15);
+    assert.throws(() => change("4", { kind: "favor", size: "minor" }), /whole/); assert.equal(change(48, { kind: "favor", size: "major" }).points, 50); assert.equal(change(20, { kind: "disservice", size: "major", ruinous: true }).points, -5); assert.equal(change(-10, { kind: "disservice", size: "major", ruinous: true }).points, -15);
+});
+test("someone wins unless the agreed turns run out, and a duel stops there", () => {
+    const d = D.newDuel({ kind: "mixed", duelists: ["a", "b"], ends: ["turns", "yield"], turns: 1 }), rolled = D.rollInitiative(D.rollInitiative(d, "a", roll("arcana", 12)), "b", roll("deception", 9));
+    assert.throws(() => D.end(d, { why: "yield" }), /who won/); assert.throws(() => D.end(d, { why: "cheated" }), /who won/); assert.equal(D.end(d, { why: "turns" }).over.winner, null); assert.throws(() => D.nextRound(rolled), /turns are up/);
+    const next = D.nextRound({ ...rolled, turns: 3 }); assert.equal(D.duelView(next, "a").focus, "arcane"); assert.equal(D.duelView(next, "b").focus, null); assert.equal(D.duelView(next).focus, null); assert.equal(D.duelView(next, "a").own, null);
 });

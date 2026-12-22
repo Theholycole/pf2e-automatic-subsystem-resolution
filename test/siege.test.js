@@ -39,11 +39,17 @@ test("moving a weapon carries its aim, unless it can't be moved", () => {
 });
 test("an explosion uses the weapon's damage and its level's DC, not the shot's area", () => {
     const m = weapon("mortar"), s = { ...loaded(m), fouled: true };
-    assert.deepEqual(S.launch(m, s, { die: 1 }).payload, { damage: "5d10", type: "slashing", area: "30-foot emanation", dc: 23 });
+    assert.deepEqual(S.launch(m, s, { die: 1 }).payload, { damage: "5d10", type: "slashing", area: "30-foot emanation", dc: 23, ruling: false });
 });
 test("rams Ram: only the blasting ram loads, and it can misfire", () => {
     const door = weapon("door-ram"), blast = weapon("blasting-ram"), ready = { ...S.newState(), loads: 2 };
     assert.throws(() => S.launch(door, S.newState()), /Ram/); assert.throws(() => S.ram(cat, loaded(cat)), /can't Ram/); assert.equal(S.ram(door, S.newState()).payload.damage, "2d8"); assert.equal(S.ram(door, S.newState()).result, "rammed");
     assert.throws(() => S.ram(blast, S.newState()), /loaded/); assert.equal(S.ram(blast, ready).state.loads, 0); assert.equal(S.ram(blast, { ...ready, fouled: true }, { die: 3 }).state.jam, 2);
     assert.equal(S.ram(blast, { ...ready, fouled: true }, { die: 1 }).payload.damage, "7d8");
+});
+test("bad distances, actions and moves are refused, and a new gun fouls overnight", () => {
+    const b = weapon("ballista"); assert.throws(() => S.launchDC(b, { distance: NaN }), /feet/); assert.throws(() => S.launchDC(weapon("door-ram")), /Ram/); assert.throws(() => S.clearJam({ jam: 2 }, -2), /whole actions/);
+    assert.throws(() => S.moveBy(b, S.newState(), { dx: 200, dy: 0 }), /20 feet/); assert.throws(() => S.moveBy(b, S.newState(), { dx: 20, dy: 0, crewSpeed: 15 }), /15 feet/); assert.throws(() => S.moveBy(b, S.newState(), { dx: NaN, dy: 0 }), /feet/);
+    assert.throws(() => S.aim(weapon("firedrake"), S.newState(), { to: { turn: 30 } }), /45/); assert.equal(S.misfireRisk(weapon("cannon"), S.nextDay(S.assembled())), true); assert.equal(S.misfireRisk(weapon("cannon"), S.nextDay(S.clean(S.assembled()))), false);
+    assert.equal(S.launch(weapon("cannon"), { ...loaded(weapon("cannon")), fouled: true }, { die: 3 }).payload, null);
 });

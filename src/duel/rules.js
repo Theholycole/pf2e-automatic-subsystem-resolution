@@ -65,19 +65,23 @@ export function changeFocus(duel, id, tradition, { trained }) {
 }
 export function nextRound(duel) {
     if (duel.over) refuse("The duel is over.");
+    if (duel.ends.includes("turns") && duel.round >= duel.turns) refuse("The agreed turns are up. The judge decides the duel.");
     if (!ready(duel)) refuse("Both duelists roll initiative first.");
     return { ...duel, round: duel.round + 1, ...(KINDS[duel.kind].everyRound ? { rolls: {}, first: null } : {}) };
 }
-// winner: null for a draw. why: one of ENDS, or "cheated".
+// winner: null for a draw, which only a duel of set turns can have. why: one of ENDS, or "cheated".
 export function end(duel, { winner = null, why }) {
     if (duel.over) refuse("The duel is over.");
     if (winner && !duel.duelists.includes(winner)) refuse("The winner has to be one of the duelists.");
     if (why !== "cheated" && !duel.ends.includes(why)) refuse("This duel can't end that way.");
+    if (!winner && why !== "turns") refuse("Choose who won.");
     return { ...duel, over: { winner, why } };
 }
+// Whether a reaction is the stronger version depends on the other's choice, so the player isn't told until it's used.
+const hidden = (r) => r && { id: r.id, label: r.label };
 // What one duelist's player may see. The other's choice of statistic stays secret, and so does anything that gives it away.
 export function duelView(duel, id = null) {
     const own = duel.duelists.includes(id) && duel.rolls[id];
     return { kind: duel.kind, duelists: duel.duelists, ends: duel.ends, turns: duel.turns, terms: duel.terms, round: duel.round, over: duel.over, rolled: duel.duelists.filter((d) => duel.rolls[d]), order: order(duel),
-        own: own ? { ...own, reaction: reaction({ ...duel, rolls: { [id]: own } }, id), focus: duel.focus[id] ?? null } : null };
+        focus: duel.duelists.includes(id) ? duel.focus[id] ?? null : null, own: own ? { ...own, reaction: hidden(reaction(duel, id)) } : null };
 }
