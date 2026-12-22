@@ -15,6 +15,9 @@ test("Speeds read from their text", () => {
     assert.deepEqual(readSpeed("5 feet, swim 40 feet (clockwork, magical)"), { speeds: [{ type: "land", feet: 5 }, { type: "swim", feet: 40 }], borrowed: null, borrowedType: "land", propulsion: ["clockwork", "magical"] });
     assert.deepEqual(readSpeed("the fly Speed of the slowest pulling creature (pulled by 2 Large creatures or 1 Huge creature)"), { speeds: [], borrowed: "pulling", borrowedType: "fly", propulsion: ["pulled"] });
     assert.deepEqual(readSpeed("40 fly 120 feet (wind)").speeds, [{ type: "land", feet: 40 }, { type: "fly", feet: 120 }]);
+    const read = (text) => readSpeed(text).speeds.map((x) => `${x.type} ${x.feet}`).join();
+    assert.equal(read("40 feet, swim 20 feet or 40 feet"), "land 40,swim 20,swim 40"); assert.equal(read("fly 30 feet or 60 feet"), "fly 30,fly 60");
+    assert.equal(read("30 swim 30 feet"), "land 30,swim 30"); assert.equal(read("30 feet or swim 30 feet"), "land 30,swim 30");
     assert.deepEqual(damageFormula("10d6 bludgeoning and 6d6 fire"), ["10d6", "6d6"]);
 });
 test("Drive: a failure goes straight, a critical failure also loses control", () => {

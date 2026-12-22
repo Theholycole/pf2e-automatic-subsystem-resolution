@@ -20,7 +20,13 @@ const TYPES = { fly: "fly", swim: "swim", wim: "swim", climb: "climb", burrow: "
 // { speeds: [{ type, feet }], borrowed: "pulling" | "pilot" | null, propulsion: [..] }. borrowed: its Speed is whatever moves it.
 export function readSpeed(text) {
     const s = String(text ?? "").toLowerCase(), speeds = [];
-    for (const m of s.matchAll(/(?:\b(fly|swim|wim|climb|burrow|hover|speed)\s+)?(\d+)(?=\s*(?:feet|ft|\(|$|\sfly))/g)) if (!speeds.some((x) => x.type === (TYPES[m[1]] ?? "land") && x.feet === Number(m[2]))) speeds.push({ type: TYPES[m[1]] ?? (/swim \d+ feet or $/.test(s.slice(0, m.index)) ? "swim" : "land"), feet: Number(m[2]) });
+    let end = 0;
+    for (const m of s.matchAll(/(?:\b(fly|swim|wim|climb|burrow|hover|speed)\s+)?(\d+)(?=\s*(?:feet|ft|\(|$|\s(?:fly|swim|climb|burrow)))/g)) {
+        // "swim 30 feet or 50 feet using spinnakers": a Speed after "or" is the same type unless it names its own.
+        const type = TYPES[m[1]] ?? (speeds.length && /^\s*(?:feet|ft)?\s*or\s*$/.test(s.slice(end, m.index)) ? speeds.at(-1).type : "land"), feet = Number(m[2]);
+        end = m.index + m[0].length;
+        if (!speeds.some((x) => x.type === type && x.feet === feet)) speeds.push({ type, feet });
+    }
     const borrowed = /speed of the (?:slowest )?pulling/.test(s) ? "pulling" : /speed of the pilot/.test(s) ? "pilot" : null;
     return { speeds, borrowed, borrowedType: borrowed && /fly speed/.test(s) ? "fly" : "land", propulsion: ["alchemical", "clockwork", "electrical", "magical", "pulled", "pushed", "rowed", "wind"].filter((p) => new RegExp(`\\b${p}\\b`).test(s)) };
 }
