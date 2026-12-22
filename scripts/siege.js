@@ -4,10 +4,9 @@ import { ask, attemptText, ops, queued } from "./play.js";
 import { SubsystemWindow, hudButton } from "./windows.js";
 import { readRoll, rollTagged } from "./rolls.js";
 import { boxOf, middle, pickPoint, shownName, toPixels } from "./mappick.js";
-import { canAct, flagOf as readFlag, isLater, near, ownRound, post, roundOf, wallsOf, whisperTo } from "./ground.js";
+import { canAct, saveCounted, flagOf as readFlag, isLater, near, ownRound, post, roundOf, wallsOf, whisperTo } from "./ground.js";
 import { firstHit } from "../src/vehicles/map.js";
 import { held as vehicleOf } from "./vehicles.js";
-import { saveFlag } from "./store.js";
 import { Refused } from "../src/engine/commands.js";
 import * as R from "../src/siege/rules.js";
 import { attackPenalty } from "../src/vehicles/rules.js";
@@ -18,8 +17,7 @@ import { boomCard, chooseWeapon, damageTypes, shotCard, siege as screen } from "
 const FLAG = "siege", open = new Map(), { DialogV2 } = foundry.applications.api;
 const flagOf = (t) => readFlag(t, FLAG);
 const tokenOf = (uuid) => { const t = fromUuidSync(uuid); return t?.documentName === "Token" ? t : null; };
-// Every save counts up, so a roll made for an earlier moment can be told apart. mark: remember this save as the one a roll made.
-const save = (t, data, mark = false) => { const rev = (flagOf(t)?.rev ?? 0) + 1; return saveFlag(t, FLAG, { ...data, rev, took: mark ? { ...data.took, rev } : data.took ?? null }); };
+const save = (t, data, mark) => saveCounted(t, FLAG, data, mark);
 const crewOf = (t, h) => h.crew.map((id) => t.parent.tokens.get(id)).filter((x) => x?.actor);
 const owns = (t, user) => t.actor?.testUserPermission(user, "OWNER") ?? false;
 const mayWork = (t, user) => user.isGM || (!!flagOf(t) && !t.hidden && (owns(t, user) || crewOf(t, flagOf(t)).some((c) => owns(c, user)) || nextTo(t).some((c) => owns(c, user))));
@@ -37,7 +35,7 @@ const listed = (tokens) => tokens.filter((x) => !x.hidden).map((x) => ({ name: s
 
 const change = (uuid, user, work) => queued(uuid, async () => { const t = tokenOf(uuid), h = flagOf(t); if (!h) throw new Refused("That siege weapon isn't on the map any more."); if (!mayWork(t, user)) throw new Refused("Only the crew can do that."); try { return await work(t, foundry.utils.deepClone(h), weapon(h.weapon)); } catch (e) { throw e instanceof RangeError ? new Refused(e.message) : e; } });
 const gmOnly = (user) => { if (!user.isGM) throw new Refused("Only the GM can do that."); };
-const crewed = (t, h, w, user) => { if (!user.isGM && !R.enoughCrew(w, present(t, h).length)) throw new Refused(`It takes ${w.crew.min} next to it to work this weapon. The GM can allow fewer.`); };
+const crewed = (t, h, w, user) => { if (user.isGM) return; if (!present(t, h).some((c) => owns(c, user))) throw new Refused("Join the crew first."); if (!R.enoughCrew(w, present(t, h).length)) throw new Refused(`It takes ${w.crew.min} next to it to work this weapon. The GM can allow fewer.`); };
 const member = (t, h, id, user) => { const c = present(t, h).find((x) => x.id === id); if (!c) throw new Refused("Choose someone from the crew who is next to it."); if (!user.isGM && !owns(c, user)) throw new Refused("That isn't your character."); return c; };
 const flat = async (t, w, state) => { if (!R.misfireRisk(w, state)) return null; const roll = await new Roll("1d20").evaluate(); await roll.toMessage({ flavor: `Misfire flat check, DC ${R.MISFIRE_DC}`, speaker: { alias: t.name }, whisper: whisperTo(t) }); return roll.total; };
 async function fired(t, h, out) {
@@ -62,13 +60,14 @@ const COMMANDS = {
         const state = R.aim(w, h.state, { to, distance: "turn" in to ? 0 : reach(box, to), moved: aimMoved(h.state.aim, to), ...(quick && w.quickAim ? { feet: w.quickAim } : {}) });
         return save(t, { ...h, shape: Number(shape) || 0, state });
     },
-    async launch(t, h, w, { who, map, type }, user) {
+    async launch(t, h, w, a, user) {
+        const { who, map, type } = a;
         crewed(t, h, w, user);
         const c = member(t, h, who, user), shot = R.payload(w, h.state), kind = shapes(shot.area)[h.shape ?? 0] ?? shapes(shot.area)[0], aim = h.state.aim, box = boxOf(t);
         const ranks = c.actor.system.proficiencies?.attacks, trained = (ranks?.[w.proficiency]?.rank ?? 0) > 0, classDC = c.actor.classDC?.dc?.value ?? null;
         const far = !aim || "turn" in aim ? 0 : reach(box, aim);
         if (aim && !("turn" in aim) && far < w.aim.minimum) throw new Refused(`Its aim is now closer than ${w.aim.minimum} feet. Aim it again.`);
-        const dc = R.launchDC(w, { classDC, trained, distance: far, map: [0, -5, -10].includes(Number(map)) ? Number(map) : 0, vehicle: onVehicle(t) });
+        const dc = R.launchDC(w, { classDC, trained: trained && a.dc !== "printed", distance: far, map: [0, -5, -10].includes(Number(map)) ? Number(map) : 0, vehicle: onVehicle(t) });
         const out = R.launch(w, h.state, { die: await (h.state.aim && R.isLoaded(w, h.state) && !h.state.launched && !h.state.jam && !h.state.destroyed ? flat(t, w, h.state) : null) });
         await fired(t, h, out);
         if (out.result !== "launched") return;
@@ -84,7 +83,7 @@ const COMMANDS = {
         const strong = Math.max(...present(t, h).map((x) => x.actor.system.abilities?.str?.mod ?? 0)), aimed = target ? t.parent.tokens.get(target) : null, against = aimed && !aimed.hidden && near(aimed, t) ? aimed : null;
         return { weapon: t.uuid, rider: c.uuid, category: w.proficiency, map: [0, -5, -10].includes(Number(map)) ? Number(map) : 0, ac: against?.actor?.system?.attributes?.ac?.value ?? null, title: t.name, damage: `${w.ram.damage}${strong > 0 ? `+${strong}` : ""}`, type: w.ram.type };
     },
-    clear: (t, h) => save(t, { ...h, state: R.clearJam(h.state) }), round: (t, h, w, a, user) => { ownRound(t, user); return save(t, { ...h, state: R.nextRound(h.state), at: roundOf(t) }); },
+    clear: (t, h, w, a, user) => { if (!user.isGM && !present(t, h).some((c) => owns(c, user))) throw new Refused("Join the crew first."); return save(t, { ...h, state: R.clearJam(h.state) }); }, round: (t, h, w, a, user) => { ownRound(t, user); return save(t, { ...h, state: R.nextRound(h.state), at: roundOf(t) }); },
     clean: (t, h, w, a, user) => { gmOnly(user); return save(t, { ...h, state: R.clean(h.state) }); }, day: (t, h, w, a, user) => { gmOnly(user); return save(t, { ...h, state: R.nextDay(h.state) }); },
     assembled: (t, h, w, a, user) => { gmOnly(user); return save(t, { ...h, state: R.assembled() }); }, reset: (t, h, w, a, user) => { gmOnly(user); return save(t, { ...h, state: R.newState() }); },
     remove: (t, h, w, a, user) => { gmOnly(user); return t.unsetFlag(MODULE_ID, FLAG); },
@@ -115,7 +114,7 @@ ops.set("siegeRoll", { player: true, run: ({ token, who }, user) => change(token
     crewed(t, h, w, user); const c = member(t, h, who, user);
     if (w.load?.dc == null) throw new Refused("Loading this weapon doesn't take a check.");
     R.load(w, h.state, { degree: "failure" }); // refuses a jammed, full or destroyed weapon before anyone rolls
-    return { rider: c.uuid, stat: "athletics", dc: { value: w.load.dc, visible: false }, title: t.name, label: "Load", tag: ["siege", token, who, newId(), String(h.rev ?? 0)] };
+    return { rider: c.uuid, stat: "athletics", dc: { value: w.load.dc, visible: false }, title: t.name, private: t.hidden, label: "Load", tag: ["siege", token, who, newId(), String(h.rev ?? 0)] };
 }) });
 async function onRoll(message) {
     if (!isActiveGM()) return;
@@ -136,11 +135,11 @@ async function strike(plan, event) {
     const actor = fromUuidSync(plan.rider).actor, rank = actor.system.proficiencies?.attacks?.[plan.category]?.rank ?? 1, Statistic = actor.getStatistic("society")?.constructor, { Modifier } = game.pf2e;
     if (!Statistic) throw new Refused(`${actor.name} can't Strike with it.`);
     const mods = [new Modifier({ slug: "str", label: game.i18n.localize("PF2E.AbilityStr"), modifier: actor.system.abilities?.str?.mod ?? 0, type: "ability" }), new Modifier({ slug: "proficiency", label: "Proficiency", modifier: rank ? rank * 2 + actor.level : 0, type: "proficiency" }), ...(plan.map ? [new Modifier({ slug: "multiple-attack-penalty", label: "Multiple attack penalty", modifier: plan.map, type: "untyped" })] : [])];
-    const rolled = await new Statistic(actor, { slug: "siege-ram", label: "Ram", domains: ["all", "attack", "attack-roll", "strike-attack-roll", "melee-attack-roll"], modifiers: mods, check: { type: "attack-roll" } }).roll({ event, label: `${foundry.utils.escapeHTML(plan.title)}: Ram`, ...(plan.ac ? { dc: { value: plan.ac, visible: false } } : {}) });
+    const rolled = await new Statistic(actor, { slug: "siege-ram", label: "Ram", domains: ["all", "attack", "attack-roll", "strike-attack-roll", "melee-attack-roll"], modifiers: mods, check: { type: "attack-roll" } }).roll({ event, ...(tokenOf(plan.weapon)?.hidden ? { rollMode: "gmroll", messageMode: "gm" } : {}), label: `${foundry.utils.escapeHTML(plan.title)}: Ram`, ...(plan.ac ? { dc: { value: plan.ac, visible: false } } : {}) });
     // No damage for a miss. Without a target the GM decides whether it hit.
     if (!rolled || rolled.degreeOfSuccess < 2) return;
     const critical = rolled.degreeOfSuccess === 3;
-    await ChatMessage.create({ content: `<section class="pf2e-subsystem-check"><header><h3>${foundry.utils.escapeHTML(plan.title)}</h3><p>${critical ? "Critical hit: apply the damage with the double button" : "Ram damage"}</p></header><p>@Damage[(${plan.damage})[${plan.type}]]</p></section>`, speaker: { alias: plan.title } });
+    await post(tokenOf(plan.weapon), `<section class="pf2e-subsystem-check"><header><h3>${foundry.utils.escapeHTML(plan.title)}</h3><p>${critical ? "Critical hit: apply the damage with the double button" : "Ram damage"}</p></header><p>@Damage[(${plan.damage})[${plan.type}]]</p></section>`);
 }
 
 class SiegeWindow extends SubsystemWindow {

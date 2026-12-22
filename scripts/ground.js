@@ -1,6 +1,7 @@
 // What vehicles and siege weapons share about the map they stand on.
 import { MODULE_ID } from "./const.js";
 import { Refused } from "../src/engine/commands.js";
+import { saveFlag } from "./store.js";
 import { toFeet } from "./mappick.js";
 
 const up = (t) => t._source.elevation ?? 0;
@@ -23,4 +24,9 @@ const gms = () => ChatMessage.getWhisperRecipients("GM").map((u) => u.id);
 // What a hidden vehicle or weapon does is for the GM alone.
 export const post = (token, content, secret = token.hidden) => ChatMessage.create({ content, speaker: { alias: token.name }, ...(secret ? { whisper: gms() } : {}) });
 export const whisperTo = (token) => (token.hidden ? gms() : []);
+// Every save counts up, so a roll made for an earlier moment can be told apart. mark: remember this save as the one a roll made.
+export function saveCounted(token, name, data, mark = false) {
+    const rev = (flagOf(token, name)?.rev ?? 0) + 1;
+    return saveFlag(token, name, { ...data, rev, took: mark ? { ...data.took, rev } : data.took ?? null });
+}
 export const flagOf = (token, name) => token?.getFlag?.(MODULE_ID, name) ?? null;
