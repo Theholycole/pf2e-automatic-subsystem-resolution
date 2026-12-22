@@ -1,3 +1,5 @@
+import { activities, events as journeyEvents } from "../content/exploration.js";
+import { safeMarchDays } from "../journey/rules.js";
 import { SYSTEMS, CHASE_KINDS } from "../engine/systems.js";
 import { approachDC, blockedBy } from "../engine/scene.js";
 import { ADJUST, SIMPLE_DC, resolveDC } from "../engine/dc.js";
@@ -234,4 +236,73 @@ function history(record,names) {
         badge(words(e.type)), esc(e.actor ? nameOf(names,e.actor) : ""),
         esc(record.setup.nodes.find(n=>n.id===e.node)?.title), esc(e.degree ? words(e.degree) : e.reason ?? e.status ?? ""),
         btn("undo","Undo",{event:e.id}))).join("") : line("No actions recorded yet."));
+}
+
+// GM only. The shell sends only the chosen read-aloud or check to players.
+const journeyProgress = (label, count, total) =>
+    `<div><strong>${esc(label)}</strong> · ${esc(count)} / ${esc(total)}
+    <progress aria-label="${esc(label)}" max="${esc(total)}" value="${esc(count)}"></progress></div>`;
+
+function journeyEvent(e, level, statLabel) {
+    const data = { event: e.id };
+    const ways = e.approaches.map((way, index) => {
+        const dc = resolveDC({ type: "level", adjust: way.adjust }, { level });
+        return `<li>${row(btn("journeyCheck", statLabel(way.stat) + " · DC " + dc, { ...data, index }), esc(way.label))}</li>`;
+    });
+    return `<details class="ss-panel"><summary>${badge(words(e.kind))} ${esc(e.title)}</summary>
+        ${line(e.read)}${row(btn("journeyShare","Share introduction",data),btn("journeyIdea","Other approach",data))}
+        <div class="ss-private"><strong>GM only</strong>${line(e.gm)}
+        <ul class="ss-ways">${ways.join("")}</ul>
+        ${[...DEGREES].reverse().map(d => `<p><strong>${words(d)}</strong> · ${esc(e.outcomes[d])}</p>`).join("")}</div></details>`;
+}
+
+function assignments(s, names, current, mode) {
+    const hex = mode === "hex";
+    const choices = activities.filter(a => !a.group && (hex ? a.hex && (a.id !== "map-the-area" || s.scouted >= s.scoutCost)
+        : a.id !== "map-the-area" && a.id !== "fortify-camp"));
+    const options = [["", hex ? "Other activity" : "No assignment"], ...choices.map(a =>
+        [a.id, a.label + (a.minutes && !hex ? " · " + a.minutes + " min" : "") + (a.check?.secret ? " · secret" : "")])];
+    const scope = JSON.stringify([mode,s.day,s.hexes]);
+    const rows = s.party.map(m => {
+        const id = current.find(a => a.actor === m.id)?.activityId;
+        const days = Math.max(0,safeMarchDays(m.con)-m.marched);
+        const note = m.fatigued ? "Fatigued" : `${days} safe march ${days === 1 ? "day" : "days"} left`;
+        return `<div>${select("activity."+m.id, nameOf(names,m.id), id, options, scope)}
+            <small>${esc(m.speed)} ft · ${esc(note)}</small></div>`;
+    });
+    const controls = hex ? btn("journeyHex","Spend 1 activity",{activity:"individual"},true)
+        : row(number("minutes","Minutes together",10,1,1440,scope),btn("journeyInterval","Advance time",{},true));
+    const help = choices.map(a => `<li><strong>${esc(a.label)}</strong> · ${esc(a.reminder)}</li>`).join("");
+    return form(grid(...rows) + controls) + `<details><summary>Activity reminders</summary><ul class="ss-ways">${help}</ul></details>`;
+}
+
+export function journey({ state: s, names = {}, assignments: current = [], level, statLabel = stat }) {
+    const fresh = !s.acted && !s.minutes && !s.marching;
+    const available = s.left >= 1 && s.party.length > 0 && s.perDay > 0;
+    const scouted = s.scouted >= s.scoutCost;
+    const march = fresh && s.perDay > 0 && !s.party.some(m => m.fatigued);
+    const terrain = words(s.hex.terrain) + (s.hex.road ? " · Road" : "") + (s.hex.river ? " · River" : "");
+    const clock = Math.floor(s.minutes / 60) + " h " + (s.minutes % 60) + " min elapsed";
+    const eligible = journeyEvents.filter(e => (!e.terrains.length || e.terrains.includes(s.hex.terrain))
+        && e.levels[0] <= level && level <= e.levels[1]);
+    const events = eligible.sort((a,b) => b.terrains.length - a.terrains.length).map(e => journeyEvent(e,level,statLabel));
+    const day = row(badge(s.left === 0.5 ? "½ activity left" : s.left + (s.left === 1 ? " activity left" : " activities left")), badge(clock),
+        s.marching ? badge("Forced march · Travel only") : "", s.mapped ? badge("Mapped · navigation DC −2") : "");
+    const buttons = row(s.arrived ? btn("journeyEnter","Choose next hex",{},true)
+        : available ? btn("journeyHex","Travel",{activity:"travel"},true) : "",
+        available && !s.marching && !scouted ? btn("journeyHex","Reconnoiter",{activity:"reconnoiter"}) : "",
+        march ? btn("journeyMarch","Force march") : "",
+        fresh ? btn("journeyRest","Rest all day") : "", btn("journeyDay","End day"));
+    const individual = available && !s.marching ? `<details><summary>Spend an activity separately</summary>
+        <p>Each character chooses a task. Spend one hexploration activity for the whole group.</p>
+        ${assignments(s,names,[],"hex")}</details>` : "";
+    return root("journey", title("Day " + s.day + " · Hex " + (s.hexes + 1), terrain) + day +
+        `<div class="ss-panel">${grid(journeyProgress("Travel",s.progress,s.cost),journeyProgress("Reconnoiter",s.scouted,s.scoutCost))}
+        ${s.left === 0.5 ? line("Half an activity is available. A full activity takes two ordinary travel days.") : ""}
+        ${s.arrived ? line("Crossing complete. Choose the next hex before travelling farther.") : ""}
+        ${buttons}${individual}</div>
+        <div class="ss-panel"><h3>Exploration clock</h3>
+        ${s.marching ? line("Only Travel is available today.") + row(...s.party.map(m => badge(nameOf(names,m.id) + " · Travel")))
+            : line("Advance everyone’s clock once. This leaves the hex activity count unchanged.") + assignments(s,names,current,"interval")}</div>
+        <h3>Event ideas · GM only</h3>${events.join("") || line("Set the party level from 1 to 20 to see events.")}`, "");
 }
