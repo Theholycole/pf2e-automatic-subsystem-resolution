@@ -57,3 +57,9 @@ test("exploring first rules out a march and a full rest, and resting earns a slo
     assert.equal(replay(setup(), [walk(), ev("day"), ev("march")]).marching, true);
     assert.equal(replay(setup(10), [ev("day", { rest: true })]).left, 0.5); assert.equal(replay(setup(10), [ev("day"), ev("day", { rest: true })]).left, 1);
 });
+test("a party that can't move can't march, and bad times and hexes are refused", () => {
+    assert.equal(replay(setup(0), [ev("march")]).marching, false);
+    assert.equal(replay(setup(), [ev("interval", { minutes: "10" }), ev("interval", { minutes: 20 })]).minutes, 20);
+    for (const hex of [{ terrain: "plains", travel: "awful" }, { terrain: "constructor" }, undefined]) { const s = replay(setup(), [ev("enter", { hex, force: true })]); assert.equal(s.hexes, 0); assert.equal(s.ignored.length, 1); }
+    assert.throws(() => replay(setup(25, { terrain: "moon" })), /terrain/);
+});
