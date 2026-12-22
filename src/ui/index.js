@@ -49,7 +49,7 @@ function goal(n) {
 function rosterFields(roster, selection) {
     return `<fieldset class="ss-wide ss-roster"><legend>Participants</legend>
         ${grid(...roster.map(m => `<label class="ss-check">
-            <input type="checkbox" ${keep("builder","member." + m.id)}${selection.party.includes(m.id) ? " checked" : ""}>
+            <input type="checkbox" ${keep("builder","party." + m.id)}${selection.party.includes(m.id) ? " checked" : ""}>
             <span>${esc(m.name)} · Level ${esc(m.level)}</span></label>`))}
         <output aria-live="polite">${selection.partySize ? esc(selection.partySize + (selection.partySize === 1 ? " character" : " characters") + " · Party level " + selection.level) : "Select at least one character."}</output>
     </fieldset>`;
