@@ -57,7 +57,7 @@ export async function rollCheck(messageId, index, { actors = null, event = null,
     const chosen = actors ? open.filter((a) => actors.some((x) => actorOf({ uuid: x })?.uuid === a.uuid)) : pickActors(open);
     if (!chosen.length) { ui.notifications.warn("None of your characters still needs to roll. A GM can select a token first."); return []; }
     const rolls = [];
-    for (const a of chosen) rolls.push(await rollTagged(actorOf(a), { stat: choice.stat, dc: { value: choice.dc, visible: check.showDC }, secret: check.secret, title: check.title, tag: ["check", messageId, a.id, String(index)], event, skipDialog }));
+    for (const a of chosen) rolls.push(await rollTagged(actorOf(a), { stat: choice.stat, dc: { value: choice.dc, visible: check.showDC }, secret: check.secret, private: a.hidden, title: check.title, tag: ["check", messageId, a.id, String(index)], event, skipDialog }));
     return rolls;
 }
 // Selected tokens win. Otherwise a player's own character, or whatever single one is left.
