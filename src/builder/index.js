@@ -1,3 +1,5 @@
+import { rosterOptions } from "./roster.js";
+export { rosterOptions };
 import { library as defaults, places } from "../content/index.js";
 import { CHASE_KINDS, CHASE_LENGTHS, SYSTEMS, awarenessTiers, chasePoints } from "../engine/systems.js";
 import { validateSetup } from "../engine/scene.js";
@@ -83,6 +85,11 @@ function check(setup) {
 }
 
 export function generate(options = {}, library = defaults, random = Math.random) {
+    if (options.roster?.length) {
+        const selection = rosterOptions(options.roster, options);
+        if (!selection.partySize) throw new RangeError("Select at least one character.");
+        options = { ...options, ...selection };
+    }
     const opts = settings(options);
     const { system, place, level, count, partySize, chaseKind } = opts;
     const nodes = [], notes = ["GM suggestions. Adjust DCs, pace and consequences before play."];

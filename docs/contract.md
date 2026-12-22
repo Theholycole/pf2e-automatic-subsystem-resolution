@@ -110,7 +110,7 @@ The record also holds `live` (players can see it), `handled` and `proposals`. An
 
 - A button has `data-do="<action>"` and its arguments as data attributes. Inside a `data-form` box, the named fields join them.
 - Give a field a unique `data-keep` so a redraw keeps what's typed.
-- GM actions: `live round roll result works pass undo adjust open show reveal dismiss fact answer status restart`. Player actions: `roll propose pass`.
+- GM actions: `live round roll result discoverResult works pass undo adjust open show reveal dismiss fact answer status restart`. Player actions: `roll propose pass`.
 
 ## Hidden information
 
@@ -140,11 +140,11 @@ Pass `{record}` to reroll for saved drafts. Reject replacement in the shell and 
 
 ### Builder shell
 
-Use the named export `builder({ options, setup, notes, preparing, statLabel })` in `src/ui/index.js`. Start with just options and statLabel. Take the roster from the selected party. Keep options and the last generated preview in window state. Set preparing to false once a record has ever started. Pass statLabel to all three screens.
+Use the named export `builder({ options, roster, setup, notes, preparing, statLabel })` in `src/ui/index.js`. Start with options, roster and statLabel. The roster is an array of { id, name, level } for party characters. With a nonempty roster every character starts selected unless options.party or an existing draft roster specifies a subset. The form supplies one boolean field named `member.<id>` per character. On checkbox change redraw with the updated fields in options. Pass the roster to generate via `generate({ ...fields, roster })` after parsing count and dropping blanks. It derives party IDs, size and the rounded mean character level, matching PF2e 8.6.1. The same computation is exported as rosterOptions(roster, fields). Empty selection is refused. Without roster data, supply the party explicitly and use the numeric fields. Keep options and the last generated preview in window state. Set preparing to false once a record has ever started. Pass statLabel to all three screens.
 
 | data-do | Data and action |
 |---|---|
-| generate | The nearest data-form supplies title, system, place, level, partySize, length, difficulty, count and chaseKind for a chase. Supply party separately. Parse numbers and omit blank count. Call generate, stash the resulting setup and notes, and redraw. Confirm before replacing hand edits. |
+| generate | The nearest data-form supplies title, system, place, level, partySize, length, difficulty, count and chaseKind for a chase. Supply roster separately. Parse numbers and omit blank count. Call generate, stash the resulting setup and notes, and redraw. Confirm before replacing hand edits. |
 | library | Same fields. Browse local library entries filtered by system and place. Leave the preview untouched. |
 | editNode | Use data-node to open that challenge in a draft editor. Keep IDs when editing. |
 | replaceNode | Use data-node with reroll on the current setup. Reopen that panel after redraw. |
@@ -156,4 +156,4 @@ On system change, read the form and refresh chase-specific fields. Preview actio
 
 ### Live screens
 
-The GM and player views use only the actions already in windows.js. Roll handles Discover through its own approach ID. Manual result and automatic points are progress only. Fact sharing is labelled for everyone because the current reveal action is public to the scene. Keep the participants' eligible choices, text and DC labels escaped at any subsequent insertion. Undo operates on recorded events and cannot retract a reveal.
+The GM dashboard exposes groupCheck, editSetup and history for the host dialogs. The builder uses editNode for Edit and library for Browse challenges. Each eligible character has direct roll and degree buttons for each approach. Manual Discover uses discoverResult, which routes to discover without awarding progress. Manual result routes to attempt. Actor, node and approach are button data, as is degree when entering a result. Fact sharing is labelled for everyone because the current reveal action is public to the scene. Keep the participants' eligible choices, text and DC labels escaped at any subsequent insertion. Undo operates on recorded events and cannot retract a reveal.

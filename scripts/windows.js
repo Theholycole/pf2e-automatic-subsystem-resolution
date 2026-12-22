@@ -51,6 +51,7 @@ class GMWindow extends SubsystemWindow {
         const actions = {
             live: () => send("live", { on: d.on !== "false" }), round: () => send("round", { pace: number(d.pace) }),
             roll: () => rollOption(scene, d.actor, d.node, d.approach, { event }),
+            discoverResult: () => send("discover", { actor: d.actor, node: d.node, approach: d.approach, degree: d.degree }),
             result: () => send("attempt", { actor: d.actor, node: d.node, approach: d.approach || null, degree: d.degree, edge: d.edge || undefined }),
             works: () => send("attempt", { actor: d.actor, node: d.node, points: number(d.points) ?? 1 }),
             pass: () => send("pass", { actor: d.actor }), undo: () => send("void", { target: d.event }),

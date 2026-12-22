@@ -103,3 +103,22 @@
 .pf2e-ss .ss-check input { width: 18px; min-height: 18px; }
 .pf2e-ss .ss-row > label { min-width: 0; }
 .pf2e-ss textarea { margin-bottom: 5px; }
+.pf2e-ss .ss-roster { margin: 0; border: 1px solid var(--ss-line); min-width: 0; padding: 6px 10px; }
+.pf2e-ss .ss-roster legend { color: var(--ss-accent); font-weight: 700; }
+.pf2e-ss .ss-roster .ss-check { margin: 0; }
+.pf2e-ss .ss-roster output { color: var(--ss-teal); font-weight: bold; }
+.pf2e-ss .ss-approach { padding-block: 8px; border-top: 1px solid var(--ss-line); }
+.pf2e-ss .ss-turn {
+    display: grid;
+    grid-template-columns: minmax(6em, 1fr) 4em 5em 4em 5em 6.5em;
+    gap: 4px;
+    align-items: center;
+    margin-top: 5px;
+}
+.pf2e-ss .ss-turn span { font-weight: 600; }
+.pf2e-ss .ss-turn button { width: 100%; min-height: 30px; padding: 3px; font-size: .91em; }
+@container (max-width: 560px) {
+    .pf2e-ss .ss-turn { grid-template-columns: repeat(4,minmax(0,1fr)); border-top: 1px dashed var(--ss-line); padding-top: 5px; }
+    .pf2e-ss .ss-turn span { grid-column: span 3; }
+    .pf2e-ss .ss-turn button { height: 100%; }
+}

@@ -51,8 +51,8 @@ test("dashboard offers decisions, secret complication is absent on the player ca
     assert.ok(!playerCard(d).includes(d.record.setup.nodes.find(n=>n.kind==="complication").title));
 });
 
-test("the shell gets only supported data-do actions, unique draft keys and escaped statistic labels", () => {
-    const gm = "live round roll result works pass undo adjust open show reveal dismiss fact answer status restart".split(" ");
+test("the shell gets only agreed data-do actions, unique draft keys and escaped statistic labels", () => {
+    const gm = "groupCheck editSetup history discoverResult live round roll result works pass undo adjust open show reveal dismiss fact answer status restart".split(" ");
     const player = ["roll","propose","pass"];
     for (const system of ["chase","influence","research","infiltration","custom","diminishing"]) {
         const d = demo(system);
@@ -77,7 +77,45 @@ test("manual results are separate from Discover and the GM can act on both kinds
     d.waiting.proposals.push({id:"p",actor:"a",node:"n1",text:"Sailing Lore"});
     const html=dashboard(d);
     assert.match(html,/data-do="roll" data-node="n1" data-approach="d0"/);
-    assert.doesNotMatch(html,/data-do="result"[^>]*data-approach/);
+    assert.doesNotMatch(html,/data-do="result"[^>]*data-approach="d/);
+    assert.match(html,/data-do="discoverResult" data-node="n1" data-approach="d0" data-actor="a" data-degree="success"/);
     for (const verdict of ["roll","points","decline"]) assert.ok(html.includes('data-verdict="' + verdict + '"'));
     assert.match(html,/data-do="fact"[^>]*data-wrong="true"/);
+});
+
+test("roster preselects by ID, escapes names and derives level and size from checked rows", () => {
+    const roster = [{id:"a",name:attack,level:5},{id:"b",name:"Ben",level:8}];
+    const html = builder({roster});
+    assert.match(html,/2 characters · Party level 7/);
+    assert.equal((html.match(/ checked/g)??[]).length,2);
+    assert.doesNotMatch(html,/<em>|name="level"|name="partySize"/);
+    assert.match(html,/Tom &amp; Sam/);
+    const options = {"member.b":false,level:18,partySize:4};
+    assert.match(builder({roster,options}),/1 character · Party level 5/);
+    const {setup}=generate({...options,roster});
+    assert.deepEqual(setup.party,["a"]);
+    assert.equal(setup.level,5);
+    assert.equal(setup.builder.partySize,1);
+    assert.doesNotMatch(JSON.stringify(setup),/Tom & Sam/);
+    assert.throws(()=>generate({roster,party:[]}),/at least one/);
+    assert.throws(()=>generate({roster:[roster[0],roster[0]]}),/unique/);
+    assert.deepEqual(generate({roster}).setup.party,["a","b"]);
+});
+
+test("every approach offers each ready character a direct roll and all four results", () => {
+    const d = demo("influence");
+    const node = d.record.setup.nodes[0];
+    const html = dashboard(d);
+    for (const way of [...node.approaches,...node.discover]) for (const actor of ["a","b"]) {
+        const ids = ' data-node="n1" data-approach="' + way.id + '" data-actor="' + actor + '"';
+        assert.ok(html.includes('data-do="roll"' + ids));
+        const op = node.discover.includes(way) ? "discoverResult" : "result";
+        for (const degree of ["criticalFailure","failure","success","criticalSuccess"])
+            assert.ok(html.includes('data-do="' + op + '"' + ids + ' data-degree="' + degree + '"'));
+    }
+    d.state.acted.b = "e";
+    assert.doesNotMatch(dashboard(d),/data-do="(?:roll|result|discoverResult)"[^>]*data-actor="b"/);
+    node.approaches[0].for = "a";
+    d.record.events.push({id:"e2",type:"attempt",approach:node.approaches[0].id});
+    assert.doesNotMatch(dashboard(d),/data-do="roll" data-node="n1" data-approach="a0"/);
 });

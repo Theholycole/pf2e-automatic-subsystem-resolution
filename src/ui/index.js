@@ -2,6 +2,8 @@ import { SYSTEMS, CHASE_KINDS } from "../engine/systems.js";
 import { approachDC, blockedBy } from "../engine/scene.js";
 import { ADJUST, SIMPLE_DC, resolveDC } from "../engine/dc.js";
 import { DEGREES } from "../engine/degree.js";
+import { rosterOptions } from "../builder/roster.js";
+import { spent } from "../engine/project.js";
 import { places } from "../content/index.js";
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
@@ -44,13 +46,24 @@ function goal(n) {
     return words(n.kind ?? "obstacle");
 }
 
-export function builder({ options = {}, setup, notes = [], preparing = true, statLabel = stat } = {}) {
+function rosterFields(roster, selection) {
+    return `<fieldset class="ss-wide ss-roster"><legend>Participants</legend>
+        ${grid(...roster.map(m => `<label class="ss-check">
+            <input type="checkbox" ${keep("builder","member." + m.id)}${selection.party.includes(m.id) ? " checked" : ""}>
+            <span>${esc(m.name)} · Level ${esc(m.level)}</span></label>`))}
+        <output aria-live="polite">${selection.partySize ? esc(selection.partySize + (selection.partySize === 1 ? " character" : " characters") + " · Party level " + selection.level) : "Select at least one character."}</output>
+    </fieldset>`;
+}
+
+export function builder({ options = {}, roster = [], setup, notes = [], preparing = true, statLabel = stat } = {}) {
     const o = { system:"chase", level:1, partySize:4, place:"urban", length:"medium", difficulty:"standard", chaseKind:"flee", ...setup?.builder, ...options };
+    const selected = roster.length ? rosterOptions(roster, {party: setup?.party?.length ? setup.party : undefined, ...options}) : null;
     const fields = [
         select("system","Subsystem",o.system,labels(SYSTEMS)),
         select("place","Setting",o.place,list(places)),
-        number("level","Party level",o.level,1,20),
-        number("partySize","Party size",options.party?.length || o.partySize,1,100),
+        ...(selected ? [rosterFields(roster,selected)] : [
+            number("level","Party level",o.level,1,20),
+            number("partySize","Party size",options.party?.length || o.partySize,1,100)]),
         select("length","Length",o.length,list(["short","medium","long"])),
         select("difficulty","DC adjustment",o.difficulty,[["easy","Easy (−2)"],["standard","Standard"],["hard","Hard (+2)"]]),
         o.system === "chase" ? select("chaseKind","Chase type",o.chaseKind,labels(CHASE_KINDS)) : "",
@@ -86,20 +99,20 @@ function decisions(record, waiting, names, statLabel) {
 
 export function dashboard({record, state, waiting, names = {}, statLabel = stat}) {
     const {setup} = record, active = state.status === "running";
+    const used = spent(record);
     const nodes = setup.nodes.map((n,i) => {
         const at = state.nodes[n.id], current = state.chase ? state.chase.party === i : at.open && !at.done;
         const progress = n.max ? at.earned + " / " + n.max : n.need ? at.points + " / " + n.need * (n.mode === "individual" ? setup.party.length : 1) : String(at.points);
         const tag = at.done ? "Complete" : !at.open ? "Closed" : current ? "Active" : "Waiting";
         const hidden = n.hidden && !record.shown.nodes.includes(n.id);
         return `<details class="ss-panel"${current && active ? " open" : ""}><summary>${esc(n.title)} ${badge(tag)} ${badge(progress)} ${hidden ? badge("GM only") : ""}</summary>
-            ${line(n.read)}${actions(n,w=>approachDC(setup,state,n,w),statLabel)}
+            ${line(n.read)}${current && at.open && active && !at.done ? resolvePanel(n,setup,state,names,statLabel,used) : actions(n,w=>approachDC(setup,state,n,w),statLabel)}
             <div class="ss-private"><b>GM notes</b>${guidance(n)}
             ${(n.facts ?? []).map(f=>fact(n,f)).join("")}</div>
             ${n.mode === "individual" ? row(...setup.party.map(a=>badge(nameOf(names,a) + " " + (at.by[a] ?? 0) + " / " + n.need))) : ""}
-            ${current && at.open && active && !at.done ? resolvePanel(n,setup,state,names,statLabel) : ""}
             ${row(active && !at.done ? btn("open", at.open ? "Close" : "Open",{node:n.id,on:!at.open}) : "",
                 n.hidden ? btn("show",hidden ? "Show" : "Hide",{node:n.id,on:hidden}) : "",
-                ...(n.approaches ?? []).filter(w=>w.hidden).map(w=>{
+                ...[...(n.approaches ?? []),...(n.discover ?? [])].filter(w=>w.hidden).map(w=>{
                     const show = !record.shown.approaches.includes(n.id+":"+w.id);
                     return btn("show",(show?"Share ":"Hide ")+w.label,{node:n.id,approach:w.id,on:show});
                 }))}
@@ -107,7 +120,8 @@ export function dashboard({record, state, waiting, names = {}, statLabel = stat}
     });
     return root("dashboard",title(record.live ? "GM · Shared" : "GM · Private",setup.title) + metrics(state,setup.system,setup.rounds) +
         row(...setup.party.map(id=>badge(nameOf(names,id) + (state.acted[id] ? " ✓" : " · ready")))) +
-        row(btn("live",record.live ? "Stop sharing" : "Share with players",{on:!record.live}),
+        row(btn("groupCheck","Group check"),btn("editSetup","Scene rules"),btn("history","History"),
+            btn("live",record.live ? "Stop sharing" : "Share with players",{on:!record.live}),
             active ? btn("status","End scene",{status:"ended"}) : btn("restart","Reopen scene")) +
         decisions(record,waiting,names,statLabel) + "<h3>Challenges</h3>" + nodes.join("") +
         (active ? roundControls(setup,state,names) : "") + history(record,names),record.id);
@@ -163,21 +177,37 @@ function fact(node,f) {
             f.falseText ? btn("fact","Share false lead with all",{...data,wrong:true}) : "") : "");
 }
 
-function resolvePanel(node,setup,state,names,statLabel) {
+function resolvePanel(node,setup,state,names,statLabel,used) {
     const actors = setup.party.filter(id => (!node.affects || node.affects.includes(id)) && (!SYSTEMS[setup.system].onePerRound || !state.acted[id] || node.free)
         && !blockedBy(setup,state,id,node.id) && (node.mode !== "individual" || (state.nodes[node.id].by[id] ?? 0) < node.need));
     if (!actors.length) return line("No participant is ready for this challenge.");
     const scope = ["resolve",node.id], args = {node:node.id};
     const edges = Object.values(state.edge).filter(e=>!e.spent);
-    const rolls = [...(node.approaches ?? []),...(node.discover ?? [])].filter(w=>!w.for || actors.includes(w.for)).map(w=>btn("roll",
-        (node.discover?.includes(w) ? "Discover · " : "") + statLabel(w.stat) + " · " + (w.label ?? "") + (w.for ? " · " + nameOf(names,w.for) : ""), {...args,approach:w.id,...(w.for ? {actor:w.for} : {})}));
-    // A manual Discover must not be submitted as an attempt. Use the roll buttons for it.
-    return form(select("actor","Acting character",actors[0],actors.map(a=>[a,nameOf(names,a)]),[...scope,actors]) +
-        row(...rolls) + grid(
-            select("degree","Manual result (progress only)","success",list(DEGREES),scope),
-            edges.length ? select("edge","Use Edge on failure","",[["","None"],...edges.map(e=>[e.id,e.title])],scope) : "",
-            number("points","Automatic points",1,-100,100,scope)) +
-        row(btn("result","Record result",args),btn("works","Award points",args)));
+    const choices = [...(node.approaches ?? []), ...(node.discover ?? [])].map(way => {
+        if (way.for && used.has(way.id)) return "";
+        const eligible = actors.filter(actor => !way.for || actor === way.for);
+        if (!eligible.length) return "";
+        const discover = node.discover?.includes(way);
+        const label = (discover ? "Discover · " : "") + statLabel(way.stat);
+        const controls = eligible.map(actor => {
+            const data = {node:node.id, approach:way.id, actor};
+            const name = nameOf(names,actor);
+            const results = DEGREES.map((degree,i) => {
+                const full = name + " · " + label + " · " + words(degree);
+                return `<button type="button" data-do="${discover ? "discoverResult" : "result"}"${attrs({...data, degree})}
+                    title="${esc(full)}" aria-label="${esc(full)}">${["Crit fail","Fail","Success","Crit success"][i]}</button>`;
+            }).join("");
+            return `<div class="ss-turn"><span>${esc(name)}</span>
+                <button type="button" class="ss-primary" data-do="roll"${attrs(data)}
+                    aria-label="${esc("Roll " + label + " for " + name)}">Roll</button>${results}</div>`;
+        }).join("");
+        return `<div class="ss-approach"><b>${esc(label)}</b> ${badge("DC " + approachDC(setup,state,node,way))}
+            ${esc(way.label)}${controls}</div>`;
+    }).join("");
+    const edge = edges.length ? select("edge","Use Edge on manual failure","",[["","None"],...edges.map(e=>[e.id,e.title])],scope) : "";
+    return form(edge + choices) +
+        form(grid(select("actor","Automatic award to",actors[0],actors.map(a=>[a,nameOf(names,a)]),[...scope,actors]),
+            number("points","Points",1,-100,100,scope)) + row(btn("works","Award points",args)));
 }
 
 function adjustPanel(node,setup,names,track="points") {
