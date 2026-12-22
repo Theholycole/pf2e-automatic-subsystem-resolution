@@ -14,6 +14,8 @@ function faceOf({ uuid }, actor) {
     const name = token?.name ?? actor.name, known = actor.hasPlayerOwner || (token?.playersCanSeeName ?? true);
     return { name: known ? name : "Someone", gmName: name === actor.name ? name : `${name} (${actor.name})`, hidden: !!token?.hidden && !actor.hasPlayerOwner };
 }
+// A creature can hide, or be unmasked, while the card is up.
+const refreshed = (check) => { for (const a of check.actors) { const actor = actorOf(a); if (actor) Object.assign(a, faceOf({ uuid: a.face }, actor)); } return check; };
 const closedFor = (check) => (check.secret ? check.actors.every((a) => check.results[a.id]) : verdictOf(check).done);
 let last = Promise.resolve();
 const queued = (work) => (last = last.catch(() => {}).then(work));
@@ -42,7 +44,7 @@ function cardHTML(check) {
 export async function postCheck(spec) {
     if (!game.user.isGM) throw new Error("Only a GM can ask for a group check.");
     if (!Object.hasOwn(GROUP_MODES, spec.mode)) throw new RangeError(`Unknown group check ${spec.mode}`);
-    const actors = spec.actors.map((a) => (typeof a === "string" ? { id: a } : a)).map((a, i) => { const actor = actorOf({ uuid: a.id }); if (!actor) throw new Error(`No actor ${a.id}`); return { id: `p${i}`, uuid: actor.uuid, ...faceOf({ uuid: a.id }, actor), side: a.side ?? "a" }; });
+    const actors = spec.actors.map((a) => (typeof a === "string" ? { id: a } : a)).map((a, i) => { const actor = actorOf({ uuid: a.id }); if (!actor) throw new Error(`No actor ${a.id}`); return { id: `p${i}`, uuid: actor.uuid, face: a.id.includes(".") ? a.id : actor.uuid, ...faceOf({ uuid: a.id.includes(".") ? a.id : actor.uuid }, actor), side: a.side ?? "a" }; });
     const lead = spec.lead == null ? null : actors.find((a) => a.uuid === actorOf({ uuid: spec.lead })?.uuid)?.id ?? null;
     if (!actors.length || !spec.stats?.length) throw new Error("A group check needs characters and at least one statistic.");
     if (spec.mode === "lead" && !lead) throw new Error("Choose who leads.");
@@ -51,12 +53,13 @@ export async function postCheck(spec) {
     return ChatMessage.create({ content: cardHTML(check), speaker: { alias: "Group check" }, flags: { [MODULE_ID]: { [CHECK_FLAG]: check } } });
 }
 export async function rollCheck(messageId, index, { actors = null, event = null, skipDialog } = {}) {
-    const check = game.messages.get(messageId)?.getFlag(MODULE_ID, CHECK_FLAG), choice = check?.stats[Number(index)];
+    const check = foundry.utils.deepClone(game.messages.get(messageId)?.getFlag(MODULE_ID, CHECK_FLAG)), choice = check?.stats[Number(index)];
     if (!choice) return [];
     const open = check.actors.filter((a) => !check.results[a.id] && actorOf(a)?.isOwner);
     const chosen = actors ? open.filter((a) => actors.some((x) => actorOf({ uuid: x })?.uuid === a.uuid)) : pickActors(open);
     if (!chosen.length) { ui.notifications.warn("None of your characters still needs to roll. A GM can select a token first."); return []; }
     const rolls = [];
+    refreshed(check);
     for (const a of chosen) rolls.push(await rollTagged(actorOf(a), { stat: choice.stat, dc: { value: choice.dc, visible: check.showDC }, secret: check.secret, private: a.hidden, title: check.title, tag: ["check", messageId, a.id, String(index)], event, skipDialog }));
     return rolls;
 }
@@ -81,6 +84,7 @@ async function onRoll(message) {
         const dc = message.flags.pf2e.context.dc?.value;
         const degree = DEGREES.includes(roll.degree) ? roll.degree : Number.isFinite(dc) ? degreeOf({ total: roll.total, die: roll.die, dc }) : null;
         if (!degree || choice?.dc !== dc) return;
+        refreshed(check);
         check.results[actorId] = { degree, total: roll.total, stat: choice.stat, messageId: message.id };
         await card.update({ content: cardHTML(check), flags: { [MODULE_ID]: { [CHECK_FLAG]: check } } });
         // Told once, when the check closes. A later reroll changes the card, not that.

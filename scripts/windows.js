@@ -16,11 +16,13 @@ export const extras = {};
 let listWindow = null;
 export const setListWindow = (app) => { listWindow = app; };
 const valueOf = (el) => (el.type === "checkbox" ? el.checked : el.value);
+// Which panel this is: its challenge, or else its place in the window.
+const foldKey = (panel) => panel.parentElement.querySelector(":scope > [data-node]")?.dataset.node ?? `#${[...panel.closest(".window-content, .pf2e-ss").querySelectorAll("details")].indexOf(panel)}`;
 const buttonKey = (button) => JSON.stringify(Object.entries(button.dataset).sort());
 
 export class SubsystemWindow extends ApplicationV2 {
     static DEFAULT_OPTIONS = { classes: ["pf2e-subsystem"], window: { resizable: true, icon: "fa-solid fa-flag-checkered" }, position: { width: 720, height: 760 } };
-    constructor(scene, options = {}) { super({ ...options, id: `${MODULE_ID}-${scene}` }); this.scene = scene; this.pending = new Set(); this.sent = new Map(); }
+    constructor(scene, options = {}) { super({ ...options, id: `${MODULE_ID}-${scene}` }); this.scene = scene; this.pending = new Set(); this.sent = new Map(); this.folds = new Map(); }
     // An editor (one with absorb) takes in what's typed before a redraw it didn't ask for. After its own action it's already up to date.
     async _renderHTML() {
         if (this.absorb && !this.current && this.element?.querySelector("[data-form]")) this.absorb(this.typed());
@@ -34,12 +36,16 @@ export class SubsystemWindow extends ApplicationV2 {
         for (const el of content.querySelectorAll("[data-keep]")) held[el.dataset.keep] = valueOf(el);
         content.innerHTML = html;
         for (const el of content.querySelectorAll("[data-keep]")) if (el.dataset.keep in held && !(this.sent.has(el.dataset.keep) && this.sent.get(el.dataset.keep) === held[el.dataset.keep])) { if (el.type === "checkbox") el.checked = held[el.dataset.keep]; else el.value = held[el.dataset.keep]; }
+        for (const panel of content.querySelectorAll("details")) { const key = foldKey(panel); if (this.folds.has(key)) panel.open = this.folds.get(key); }
         this.sent.clear(); this.lock(); content.scrollTop = scroll;
         if (focus) content.querySelector(`[data-keep="${CSS.escape(focus)}"]`)?.focus();
     }
     async _onFirstRender(context, options) {
         await super._onFirstRender(context, options);
-        this.element.addEventListener("click", (event) => { const button = event.target.closest("[data-do]"); if (button && this.element.contains(button)) { event.preventDefault(); this.press(button, event); } });
+        this.element.addEventListener("click", (event) => {
+            // A panel the user opened or closed stays that way through redraws. Others follow the scene.
+            const fold = event.target.closest("summary")?.parentElement; if (fold) this.folds.set(foldKey(fold), !fold.open);
+            const button = event.target.closest("[data-do]"); if (button && this.element.contains(button)) { event.preventDefault(); this.press(button, event); } });
     }
     // A button stays off while its request runs, even when a redraw replaces it.
     lock() { for (const button of this.element.querySelectorAll("[data-do]")) if (this.pending.has(buttonKey(button))) button.disabled = true; }
