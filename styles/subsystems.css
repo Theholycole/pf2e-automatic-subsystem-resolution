@@ -122,3 +122,6 @@
     .pf2e-ss .ss-turn span { grid-column: span 3; }
     .pf2e-ss .ss-turn button { height: 100%; }
 }
+.pf2e-ss .ss-challenge { position: relative; }
+.pf2e-ss .ss-challenge > button { position: absolute; inset-block-start: 6px; inset-inline-end: 9px; min-width: 3.6em; }
+.pf2e-ss .ss-challenge > details > summary { padding-inline-end: 4.4em; min-height: 26px; }

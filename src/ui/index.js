@@ -105,7 +105,7 @@ export function dashboard({record, state, waiting, names = {}, statLabel = stat}
         const progress = n.max ? at.earned + " / " + n.max : n.need ? at.points + " / " + n.need * (n.mode === "individual" ? setup.party.length : 1) : String(at.points);
         const tag = at.done ? "Complete" : !at.open ? "Closed" : current ? "Active" : "Waiting";
         const hidden = n.hidden && !record.shown.nodes.includes(n.id);
-        return `<details class="ss-panel"${current && active ? " open" : ""}><summary>${esc(n.title)} ${badge(tag)} ${badge(progress)} ${hidden ? badge("GM only") : ""}</summary>
+        return `<div class="ss-challenge">${btn("editNode","Edit",{node:n.id})}<details class="ss-panel"${current && active ? " open" : ""}><summary>${esc(n.title)} ${badge(tag)} ${badge(progress)} ${hidden ? badge("GM only") : ""}</summary>
             ${line(n.read)}${current && at.open && active && !at.done ? resolvePanel(n,setup,state,names,statLabel,used) : actions(n,w=>approachDC(setup,state,n,w),statLabel)}
             <div class="ss-private"><b>GM notes</b>${guidance(n)}
             ${(n.facts ?? []).map(f=>fact(n,f)).join("")}</div>
@@ -116,7 +116,7 @@ export function dashboard({record, state, waiting, names = {}, statLabel = stat}
                     const show = !record.shown.approaches.includes(n.id+":"+w.id);
                     return btn("show",(show?"Share ":"Hide ")+w.label,{node:n.id,approach:w.id,on:show});
                 }))}
-            ${adjustPanel(n,setup,names)}</details>`;
+            ${adjustPanel(n,setup,names)}</details></div>`;
     });
     return root("dashboard",title(record.live ? "GM · Shared" : "GM · Private",setup.title) + metrics(state,setup.system,setup.rounds) +
         row(...setup.party.map(id=>badge(nameOf(names,id) + (state.acted[id] ? " ✓" : " · ready")))) +
@@ -230,8 +230,8 @@ function roundControls(setup,state,names) {
 function history(record,names) {
     const voided = new Set(record.events.filter(e=>e.type==="void").map(e=>e.target));
     const entries = record.events.filter(e=>e.type!=="void" && !voided.has(e.id)).reverse();
-    return entries.length ? `<h3 data-history>History &amp; corrections</h3>` + entries.map(e=>row(
+    return `<h3 data-history>History &amp; corrections</h3>` + (entries.length ? entries.map(e=>row(
         badge(words(e.type)), esc(e.actor ? nameOf(names,e.actor) : ""),
         esc(record.setup.nodes.find(n=>n.id===e.node)?.title), esc(e.degree ? words(e.degree) : e.reason ?? e.status ?? ""),
-        btn("undo","Undo",{event:e.id}))).join("") : "";
+        btn("undo","Undo",{event:e.id}))).join("") : line("No actions recorded yet."));
 }

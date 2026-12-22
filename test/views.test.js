@@ -52,7 +52,7 @@ test("dashboard offers decisions, secret complication is absent on the player ca
 });
 
 test("the shell gets only agreed data-do actions, unique draft keys and escaped statistic labels", () => {
-    const gm = "groupCheck editSetup history discoverResult live round roll result works pass undo adjust open show reveal dismiss fact answer status restart".split(" ");
+    const gm = "groupCheck editSetup editNode history discoverResult live round roll result works pass undo adjust open show reveal dismiss fact answer status restart".split(" ");
     const player = ["roll","propose","pass"];
     for (const system of ["chase","influence","research","infiltration","custom","diminishing"]) {
         const d = demo(system);
@@ -120,4 +120,13 @@ test("every approach offers each ready character a direct roll and all four resu
     node.approaches[0].for = "a";
     d.record.events.push({id:"e2",type:"attempt",approach:node.approaches[0].id});
     assert.doesNotMatch(dashboard(d),/data-do="roll" data-node="n1" data-approach="a0"/);
+});
+
+test("GM can edit every challenge without expanding it and History always has a destination", () => {
+    const d = demo("infiltration");
+    const html = dashboard(d);
+    assert.match(html, /data-history/);
+    assert.deepEqual([...html.matchAll(/data-do="editNode" data-node="([^"]+)">Edit<\/button><details/g)].map(m=>m[1]),
+        d.record.setup.nodes.map(n=>n.id));
+    assert.doesNotMatch(playerCard(d), /data-do="editNode"/);
 });
