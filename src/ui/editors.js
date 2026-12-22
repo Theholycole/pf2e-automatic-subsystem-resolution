@@ -4,28 +4,28 @@ import { ADJUST, SIMPLE_DC } from "../engine/dc.js";
 import { CHASE_KINDS, SYSTEMS } from "../engine/systems.js";
 import { GROUP_MODES } from "../engine/group.js";
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const STATS = "acrobatics arcana athletics crafting deception diplomacy intimidation medicine nature occultism performance religion society stealth survival thievery perception fortitude reflex will".split(" ");
-const words = (s) => String(s).replaceAll("-", " ").replace(/^./, (c) => c.toUpperCase());
-const btn = (action, label, data = {}, primary = false) => `<button type="button" data-do="${action}"${Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("")}${primary ? ' class="ss-primary"' : ""}>${esc(label)}</button>`;
-const row = (...x) => `<div class="ss-row">${x.join("")}</div>`;
-const fields = (...x) => `<div class="ss-fields">${x.join("")}</div>`;
-const root = (view, body) => `<section class="pf2e-ss ss-${view}"><div data-form>${body}</div></section>`;
-const heading = (kicker, name) => `<header class="ss-heading"><span>${esc(kicker)}</span><h2>${esc(name)}</h2></header>`;
-const input = (name, label, value, type = "text", extra = "") => `<label>${esc(label)}<input type="${type}" name="${esc(name)}" value="${esc(value)}"${extra}></label>`;
-const whole = (name, label, value, min = 0) => input(name, label, value, "number", ` step="1" min="${min}"`);
-const area = (name, label, value) => `<label class="ss-wide">${esc(label)}<textarea name="${esc(name)}" rows="2">${esc(value)}</textarea></label>`;
-const check = (name, label, on) => `<label class="ss-check"><input type="checkbox" name="${esc(name)}"${on ? " checked" : ""}> ${esc(label)}</label>`;
-const pick = (name, label, value, options) => `<label>${esc(label)}<select name="${esc(name)}">${options.map(([k, v]) => `<option value="${esc(k)}"${k === value ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`;
-const shown = (errors) => errors?.length ? `<div class="ss-panel ss-prompt" role="alert">${errors.map((e) => `<p>${esc(e)}</p>`).join("")}</div>` : "";
-const int = (v) => (v === "" || v == null ? null : Number(v));
+export const words = (s) => String(s).replaceAll("-", " ").replace(/^./, (c) => c.toUpperCase());
+export const btn = (action, label, data = {}, primary = false) => `<button type="button" data-do="${action}"${Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("")}${primary ? ' class="ss-primary"' : ""}>${esc(label)}</button>`;
+export const row = (...x) => `<div class="ss-row">${x.join("")}</div>`;
+export const fields = (...x) => `<div class="ss-fields">${x.join("")}</div>`;
+export const root = (view, body) => `<section class="pf2e-ss ss-${view}"><div data-form>${body}</div></section>`;
+export const heading = (kicker, name) => `<header class="ss-heading"><span>${esc(kicker)}</span><h2>${esc(name)}</h2></header>`;
+export const input = (name, label, value, type = "text", extra = "") => `<label>${esc(label)}<input type="${type}" name="${esc(name)}" value="${esc(value)}"${extra}></label>`;
+export const whole = (name, label, value, min = 0) => input(name, label, value, "number", ` step="1" min="${min}"`);
+export const area = (name, label, value) => `<label class="ss-wide">${esc(label)}<textarea name="${esc(name)}" rows="2">${esc(value)}</textarea></label>`;
+export const check = (name, label, on) => `<label class="ss-check"><input type="checkbox" name="${esc(name)}"${on ? " checked" : ""}> ${esc(label)}</label>`;
+export const pick = (name, label, value, options) => `<label>${esc(label)}<select name="${esc(name)}">${options.map(([k, v]) => `<option value="${esc(k)}"${k === value ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`;
+export const shown = (errors) => errors?.length ? `<div class="ss-panel ss-prompt" role="alert">${errors.map((e) => `<p>${esc(e)}</p>`).join("")}</div>` : "";
+export const int = (v) => (v === "" || v == null ? null : Number(v));
 
-const statFields = (at, stat, label) => { const lore = stat?.startsWith("lore:"); return pick(`${at}.stat`, "Statistic", lore ? "lore" : stat, [...STATS.map((s) => [s, label(s)]), ["lore", "Lore"]]) + input(`${at}.lore`, "Lore subject", lore ? stat.slice(5) : ""); };
-const dcFields = (at, dc) => pick(`${at}.type`, "DC from", dc.type, [["level", "Level"], ["simple", "Proficiency"], ["fixed", "A set number"]])
+export const statFields = (at, stat, label) => { const lore = stat?.startsWith("lore:"); return pick(`${at}.stat`, "Statistic", lore ? "lore" : stat, [...STATS.map((s) => [s, label(s)]), ["lore", "Lore"]]) + input(`${at}.lore`, "Lore subject", lore ? stat.slice(5) : ""); };
+export const dcFields = (at, dc) => pick(`${at}.type`, "DC from", dc.type, [["level", "Level"], ["simple", "Proficiency"], ["fixed", "A set number"]])
     + pick(`${at}.adjust`, "Adjustment", dc.adjust ?? "standard", Object.entries(ADJUST).map(([k, n]) => [k, `${words(k)}${n ? ` (${n > 0 ? "+" : "−"}${Math.abs(n)})` : ""}`]))
     + pick(`${at}.rank`, "Proficiency", dc.rank ?? "trained", Object.entries(SIMPLE_DC).map(([k, n]) => [k, `${words(k)} (${n})`])) + whole(`${at}.value`, "Set number", dc.value ?? "");
-const readStat = (f, at) => (f[`${at}.stat`] === "lore" ? `lore:${f[`${at}.lore`]?.trim() ?? ""}` : f[`${at}.stat`]);
-function readDC(f, at, old = {}) {
+export const readStat = (f, at) => (f[`${at}.stat`] === "lore" ? `lore:${f[`${at}.lore`]?.trim() ?? ""}` : f[`${at}.stat`]);
+export function readDC(f, at, old = {}) {
     const type = f[`${at}.type`], adjust = f[`${at}.adjust`], keep = old.modifier ? { modifier: old.modifier } : {};
     if (type === "fixed") return { type, value: int(f[`${at}.value`]) };
     return type === "simple" ? { type, rank: f[`${at}.rank`], adjust, ...keep } : { type: "level", ...(old.level != null ? { level: old.level } : {}), adjust, ...keep };
@@ -101,8 +101,11 @@ export function readSetup(f, setup) {
 export function libraryBrowser({ entries, place, canAdd, used = [], statLabel = words }) {
     return root("library", heading("Challenge library", words(place)) + row(btn("cancel", "Back"), canAdd ? btn("blank", "Write your own") : "") + (entries.length ? entries.map((e) => `<details class="ss-panel"><summary>${esc(e.title)}</summary><p>${esc(e.read)}</p><ul class="ss-ways">${e.approaches.map((w) => `<li><b>${esc(statLabel(w.stat))}</b> ${esc(w.label)}</li>`).join("")}</ul><p>${esc(e.gm)}</p>${canAdd ? row(used.includes(e.id) ? "Already in this scene" : btn("addEntry", "Add to scene", { entry: e.id })) : "<p>Generate a scene first to add this.</p>"}</details>`).join("") : "<p>Nothing here fits this kind of scene yet.</p>"));
 }
-export function sceneList({ scenes, gm }) {
-    return root("scenes", heading("Subsystems", "Scenes") + (gm ? row(btn("new", "Build a scene", {}, true), btn("groupCheck", "Group check")) : "") + (scenes.length ? scenes.map((s) => `<article class="ss-panel"><b>${esc(s.title)}</b><p>${esc(SYSTEMS[s.system].label)}. ${esc(s.note)}</p>${row(s.draft ? btn("editScene", "Edit", { scene: s.id }) : btn("openScene", "Open", { scene: s.id }), gm && s.draft ? btn("startScene", "Start", { scene: s.id }, true) : "", gm ? btn("copyScene", "Duplicate", { scene: s.id }) : "", gm ? btn("deleteScene", "Delete", { scene: s.id }) : "")}</article>`).join("") : `<p>${gm ? "No scenes yet. Build one, or ask for a group check." : "The GM hasn't shared a scene."}</p>`));
+const RECORDS = { journey: "Journey", downtime: "Downtime", duel: "Duel", campaign: "Campaign" };
+// records: the journeys, downtimes, duels and campaigns, as [{ id, kind, title, note }]
+const recordList = (records, gm) => (gm || records.length ? `<h3>Travel, downtime, duels and campaign</h3>${gm ? row(...Object.entries(RECORDS).map(([kind, name]) => btn("newRecord", `New ${name.toLowerCase()}`, { kind }))) : ""}${records.map((r) => `<article class="ss-panel"><b>${esc(r.title)}</b><p>${esc(RECORDS[r.kind])}. ${esc(r.note)}</p>${row(btn("openRecord", "Open", { record: r.id }), gm ? btn("deleteRecord", "Delete", { record: r.id }) : "")}</article>`).join("")}` : "");
+export function sceneList({ scenes, gm, records = [] }) {
+    return root("scenes", heading("Subsystems", "Scenes") + (gm ? row(btn("new", "Build a scene", {}, true), btn("groupCheck", "Group check")) : "") + (scenes.length ? scenes.map((s) => `<article class="ss-panel"><b>${esc(s.title)}</b><p>${esc(SYSTEMS[s.system].label)}. ${esc(s.note)}</p>${row(s.draft ? btn("editScene", "Edit", { scene: s.id }) : btn("openScene", "Open", { scene: s.id }), gm && s.draft ? btn("startScene", "Start", { scene: s.id }, true) : "", gm ? btn("copyScene", "Duplicate", { scene: s.id }) : "", gm ? btn("deleteScene", "Delete", { scene: s.id }) : "")}</article>`).join("") : `<p>${gm ? "No scenes yet. Build one, or ask for a group check." : "The GM hasn't shared a scene."}</p>`) + recordList(records, gm));
 }
 
 export function checkForm({ people, level, stats = 1, errors, values = {}, statLabel = words }) {

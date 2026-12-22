@@ -8,7 +8,7 @@ import { dashboard, playerCard } from "../src/ui/index.js";
 import { statLabel } from "./rolls.js";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
-const namesOf = (ids) => Object.fromEntries(ids.map((id) => [id, game.actors.get(id)?.name ?? "Missing character"]));
+export const namesOf = (ids) => Object.fromEntries(ids.map((id) => [id, game.actors.get(id)?.name ?? "Missing character"]));
 const number = (v) => (v === "" || v == null ? null : Number(v));
 const open = new Map();
 // Windows that builder.js supplies. It extends this file's class, so it can't be imported here.

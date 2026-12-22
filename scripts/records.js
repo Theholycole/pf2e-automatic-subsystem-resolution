@@ -1,0 +1,263 @@
+// Journeys, downtime, duels and the campaign in Foundry: storage, the players' private copies, rolls and the windows. The rules are in src/records/.
+import { MODULE_ID, RECORD_FLAG, SOCKET, isActiveGM, newId } from "./const.js";
+import { ask, attemptText, byOf, ops, queued, send } from "./play.js";
+import { storeOf } from "./store.js";
+import { SubsystemWindow, extras } from "./windows.js";
+import { fighters, partyLevel, publicName, sheets } from "./party.js";
+import { readRoll, rollTagged, statLabel, statisticFor } from "./rolls.js";
+import { Refused } from "../src/engine/commands.js";
+import { readLog } from "../src/engine/log.js";
+import { KINDS, addEvent, membersOf, newRecord, publicRecord, replaceRoll, stateOf, undoCost } from "../src/records/index.js";
+import { currentTasks } from "../src/journey/view.js";
+import { events as journeyEvents } from "../src/content/exploration.js";
+import { events as leadEvents } from "../src/content/leadership.js";
+import { offers } from "../src/content/downtime.js";
+import { change } from "../src/campaign/reputation.js";
+import { TRADITIONS } from "../src/duel/rules.js";
+
+import * as UI from "../src/ui/index.js";
+import * as F from "../src/ui/forms.js";
+
+const { DialogV2 } = foundry.applications.api;
+const { read, all, create, write, entryOf } = storeOf(RECORD_FLAG, "That record was deleted.");
+export const readRecord = read;
+export const recordViews = new Map();
+const esc = (t) => foundry.utils.escapeHTML(String(t ?? ""));
+const whole = (v) => (v === "" || v == null ? null : Number(v));
+const open = new Map();
+const actorName = (id) => game.actors.get(id)?.name ?? "Missing character";
+const sure = (title, html) => DialogV2.confirm({ window: { title }, content: `<section class="pf2e-ss">${html}</section>` });
+const changed = (id) => Hooks.callAll(`${MODULE_ID}.recordChanged`, id);
+
+// Shows a form until its values are accepted or it's closed. A refusal keeps what was typed.
+async function fill(title, draw, submit, ok = "Save") {
+    let values = {}, error = null;
+    for (;;) {
+        const got = await DialogV2.input({ window: { title }, position: { width: 600 }, classes: ["pf2e-subsystem"], content: draw({ values, error }), ok: { label: ok }, rejectClose: false });
+        if (!got) return null;
+        try { return (await submit(got)) ?? true; } catch (e) { if (!(e instanceof Refused || e instanceof RangeError)) throw e; values = got; error = e.message; }
+    }
+}
+
+// Commands, run by the active GM's client.
+const gmRecord = (id) => read(id) ?? (() => { throw new Refused("That record is gone."); })();
+const store = (id, work) => queued(id, async () => { const next = work(gmRecord(id)); await write(next); return null; });
+ops.set("recordCreate", { run: ({ kind, title, setup }) => create(newRecord({ kind, title, setup })) });
+ops.set("recordEvent", { run: ({ record, event }) => store(record, (r) => addEvent(r, { ...event, id: newId() })) });
+ops.set("recordShare", { run: ({ record, on }) => store(record, (r) => ({ ...r, live: on === true })) });
+ops.set("recordViews", { player: true, run: (args, user) => { sendRecords([user]); return null; } });
+ops.set("recordPropose", { player: true, run: ({ record, actor, text }, user) => store(record, (r) => {
+    if (!r.live || r.kind !== "downtime") throw new Refused("That downtime isn't open to ideas.");
+    if (!byOf(user).owns(actor)) throw new Refused("That isn't your character.");
+    return addEvent(r, { id: newId(), type: "propose", actor, read: String(text ?? "").trim().slice(0, 500) });
+}) });
+
+function sendRecords(users = game.users.filter((u) => u.active && !u.isGM), only = null) {
+    if (!isActiveGM()) return;
+    for (const user of users) if (!user.isGM) {
+        const owns = byOf(user).owns;
+        const list = (only ? [only] : all()).map((r) => { if (!r.live) return { id: r.id, gone: true }; const ids = membersOf(r); return { ...publicRecord(r, ids.filter(owns)), members: ids, names: Object.fromEntries(ids.map((id) => [id, publicName(game.actors.get(id))])) }; });
+        send({ kind: "records", list, all: !only }, [user.id]);
+    }
+}
+
+// Rolls: a downtime check against its DC, or a duelist's private initiative.
+async function rollWork(record, project, event) {
+    const p = stateOf(record).projects.find((x) => x.id === project);
+    if (p?.status !== "waiting") throw new Refused("That project isn't waiting for a roll.");
+    return rollTagged(game.actors.get(p.actor), { stat: p.kind === "craft" ? "crafting" : p.terms.skill, dc: { value: p.targetDC, visible: false }, private: true, title: p.title, tag: ["record", record.id, "work", p.id, newId()], event });
+}
+export const rollInitiative = (record, actor, stat, { event = null, skipDialog } = {}) => rollTagged(game.actors.get(actor), { stat, private: true, title: "Dueling initiative", tag: ["record", record, "initiative", actor, newId(), stat], event, skipDialog });
+const trained = (actor, stat) => (statisticFor(actor, stat)?.rank ?? 0) > 0;
+async function onRoll(message) {
+    if (!isActiveGM()) return;
+    const roll = readRoll(message);
+    if (roll?.tag[0] !== "record") return;
+    const [, id, what, about, attempt, stat] = roll.tag;
+    if (!message.author?.isGM && !(what === "initiative" && read(id)?.live && byOf(message.author).owns(about))) return;
+    await attemptText(() => store(id, (r) => {
+        if (what === "initiative") {
+            const event = { total: roll.total, messageId: message.id };
+            if (roll.reroll) return replaceRoll(r, attempt, { ...event, id: `${attempt}-${newId()}` });
+            return addEvent(r, { ...event, id: attempt, type: "initiative", actor: about, stat, trained: trained(game.actors.get(about), stat) });
+        }
+        if (!roll.degree) return r;
+        if (roll.reroll) return replaceRoll(r, attempt, { degree: roll.degree, messageId: message.id, id: `${attempt}-${newId()}` });
+        return addEvent(r, { id: attempt, type: "result", project: about, degree: roll.degree, messageId: message.id });
+    }));
+}
+
+const catalog = { journey: journeyEvents, lead: leadEvents };
+// Players read this in chat. Everything else about an event stays with the GM.
+const share = (e) => ChatMessage.create({ content: `<section class="pf2e-subsystem-check"><header><h3>${esc(e.title)}</h3></header><p>${esc(e.read)}</p></section>`, speaker: { alias: "Subsystems" } });
+const eventActions = (prefix) => {
+    const of = (d) => catalog[prefix].find((e) => e.id === d.event) ?? (() => { throw new Refused("That event is gone."); })();
+    return {
+        [`${prefix}Share`]: (w, d) => share(of(d)),
+        [`${prefix}Check`]: (w, d) => { const e = of(d), way = e.approaches[Number(d.index)], lore = way.stat.startsWith("lore:"); extras.groupCheck({ title: `${e.title}: ${way.label}`, "way.0.stat": lore ? "lore" : way.stat, "way.0.lore": lore ? way.stat.slice(5) : "", "way.0.type": "level", "way.0.adjust": way.adjust ?? "standard" }); },
+        [`${prefix}Idea`]: (w, d) => extras.groupCheck({ title: of(d).title })
+    };
+};
+const tasks = (d) => Object.entries(d).filter(([k, v]) => k.startsWith("activity.") && v).map(([k, v]) => ({ actor: k.slice(9), activityId: v }));
+
+// What each button does. w: the window, with its record and state; add(event) records a step.
+const ACTIONS = {
+    journey: {
+        journeyMarch: async (w) => { if (await sure("Forced march", "<p>The party can only Travel today. Anyone who marches for more days in a row than their Constitution modifier (at least 1) becomes fatigued.</p>")) await w.add({ type: "march" }); },
+        journeyRest: (w) => w.add({ type: "day", rest: true }), journeyDay: (w) => w.add({ type: "day" }),
+        journeyEnter: (w) => fill("Next hex", (x) => F.hexForm({ ...x, hex: w.state.hex }), (f) => w.add({ type: "enter", hex: F.readHex(f) }), "Enter"),
+        journeyHex: async (w, d) => {
+            const picked = d.activity === "individual" ? tasks(d) : [];
+            if (d.activity === "individual" && !picked.length) throw new Refused("Choose at least one character's task.");
+            await w.add({ type: "hex", activity: d.activity, ...(picked.length ? { assignments: picked } : {}) });
+        },
+        journeyInterval: (w, d) => w.add({ type: "interval", minutes: whole(d.minutes), assignments: tasks(d) }),
+        journeyMap: (w) => w.add({ type: "map" }),
+        ...eventActions("journey")
+    },
+    downtime: {
+        downProject: async (w, d) => {
+            const people = w.state.party.map((m) => ({ id: m.id, name: actorName(m.id) })), idea = w.state.proposals.find((p) => p.id === d.proposal);
+            let data = d.offer ? structuredClone(offers.find((o) => o.id === d.offer)) : null;
+            if (!data) { const kind = await fill("New project", (x) => F.workForm({ ...x, roster: people, actor: d.actor }), (f) => ({ kind: f.kind, actor: f.actor }), "Next"); if (!kind) return; data = { ...kind, title: idea?.read.slice(0, 60) ?? "", read: idea?.read ?? "", days: 1, terms: {} }; }
+            data = { ...data, actor: d.actor ?? data.actor ?? people[0]?.id };
+            await fill("Project", (x) => F.projectForm({ ...x, data, roster: people, statLabel }), (f) => w.add({ type: "project", data: F.readProject(f, data, newId()), ...(idea ? { proposal: idea.id } : {}) }));
+        },
+        downSchedule: (w, d) => w.add({ type: "schedule", project: d.project, start: whole(d.start), days: whole(d.days) }),
+        downAdvance: (w, d) => w.add({ type: "advance", days: whole(d.days) }),
+        downPause: (w, d) => w.add({ type: "pause", project: d.project }),
+        downFinish: async (w, d) => { if (await sure("Finish now", "<p>End this work now? A Crafter pays what's left of the price.</p>")) await w.add({ type: "finish", project: d.project }); },
+        downRoll: (w, d, event) => rollWork(w.record, d.project, event),
+        downResult: (w, d) => w.add({ type: "result", project: d.project, degree: d.degree || null, gm: d.gm ?? "", read: d.read ?? "" }),
+        downBill: (w, d) => fill("Living costs", (x) => F.billForm({ ...x, day: w.state.day, from: Math.max(0, ...w.state.bills.filter((b) => b.actor === d.actor).map((b) => b.end)) + 1 }), (f) => w.add(F.readBill(f, d.actor))),
+        downSettle: async (w, d) => { if (await sure("Confirm", "<p>Have you already made this change on the character sheet? This only records it.</p>")) await w.add({ type: "settle", item: d.item, by: game.user.id }); },
+        downHistory: (w) => w.history()
+    },
+    duel: {
+        duelRoll: (w, d, event) => rollInitiative(w.scene, d.actor, d.stat, { event }),
+        duelRecord: (w, d) => fill("Initiative", F.initiativeForm, (f) => { const total = whole(f.total); if (total == null) throw new Refused("Enter the total."); return w.add({ type: "initiative", actor: d.actor, stat: d.stat, total, trained: !!f.trained }); }),
+        duelFocus: (w, d) => fill("Change focus", F.focusForm, (f) => { const skill = Object.keys(TRADITIONS).find((k) => TRADITIONS[k] === f.tradition); return w.add({ type: "focus", actor: d.actor, tradition: f.tradition, trained: trained(game.actors.get(d.actor), skill) }); }),
+        duelSecond: (w, d) => w.add({ type: "second", actor: d.actor }), duelTie: (w, d) => w.add({ type: "tie", first: d.first }), duelNext: (w) => w.add({ type: "next" }),
+        duelEnd: async (w, d) => { if (await sure("End the duel", `<p>${d.winner ? `${esc(actorName(d.winner))} wins?` : "Call it a draw?"}</p>`)) await w.add({ type: "end", why: d.why, winner: d.winner ?? null }); }
+    },
+    campaign: {
+        campaignDays: async (w, d) => {
+            if (Number(d.day) !== w.state.day) throw new Refused("The day has changed. Check it and try again.");
+            const days = whole(d.days), to = w.state.day + days, due = w.state.threads.filter((t) => t.closed == null && t.due != null && t.due >= w.state.day && t.due <= to);
+            if (await sure("Time passes", `<p>Move to day ${esc(to)}?</p>${due.length ? `<p>These come due:</p><ul>${due.map((t) => `<li>${esc(t.title)}, day ${esc(t.due)}</li>`).join("")}</ul>` : ""}`)) await w.add({ type: "days", days });
+        },
+        campaignHistory: (w) => w.history(),
+        campaignThread: (w) => fill("New thread", (x) => F.threadForm({ ...x, day: w.state.day }), (f) => w.add({ type: "thread", data: F.readThread(f, newId()) })),
+        campaignClose: (w, d) => { const t = w.state.threads.find((x) => x.id === d.thread); return fill("Close thread", (x) => F.wordsForm({ ...x, label: t.shown ? "How it ended. Players will see this." : "How it ended. Players see this if you share the thread." }), (f) => w.add({ type: "close", thread: d.thread, read: f.read ?? "" }), "Close thread"); },
+        campaignShow: async (w, d) => { const x = [...w.state.groups, ...w.state.threads].find((y) => y.id === d.target); if (await sure("Show to players", `<p>Players will see:</p><p><strong>${esc(x.name ?? x.title)}</strong></p><p>${esc(x.read)}</p>${x.outcome ? `<p>${esc(x.outcome)}</p>` : ""}`)) await w.add({ type: "show", target: d.target, on: true }); },
+        campaignHide: (w, d) => w.add({ type: "show", target: d.target, on: false }),
+        campaignPoints: (w, d) => fill("Correct standing", (x) => F.pointsForm({ ...x, points: w.state.groups.find((g) => g.id === d.group).points }), (f) => w.add({ type: "reputation", group: d.group, points: whole(f.points), reason: f.reason ?? "" })),
+        campaignFound: (w) => fill("Found an organization", F.organizationForm, (f) => w.add({ type: "organization", data: F.readOrganization(f) })),
+        campaignNote: (w, d) => w.add({ type: "note", gm: d.gm ?? "" }),
+        campaignShareNote: (w) => fill("Player update", (x) => F.wordsForm({ ...x, label: "Every player will see this" }), (f) => w.add({ type: "note", read: f.read ?? "" }), "Share"),
+        reputationAdd: (w) => fill("New group", F.groupForm, (f) => w.add({ type: "group", data: F.readGroup(f, newId()) })),
+        reputationChange: async (w, d) => {
+            const g = w.state.groups.find((x) => x.id === d.group), event = { type: "favor", group: d.group, kind: d.kind, size: d.size, ...(d.ruinous === "true" ? { ruinous: true } : {}) }, next = change(g.points, event);
+            await fill("Change standing", (x) => F.wordsForm({ ...x, label: `${g.name}: ${g.points} to ${next.points}. Reason, for you`, name: "reason" }), (f) => w.add({ ...event, reason: f.reason ?? "" }));
+        },
+        reputationCustom: (w, d) => fill("Change standing", F.favorForm, (f) => w.add(F.readFavor(f, d.group))),
+        leadRecruit: (w, d) => w.add({ type: "recruit", delta: whole(d.count) }), leadLose: (w, d) => w.add({ type: "recruit", delta: -whole(d.count) }),
+        leadBase: (w) => fill("Base of operations", (x) => F.wordsForm({ ...x, label: "What and where it is", name: "base", start: w.state.organization.base }), (f) => w.add({ type: "base", base: f.base ?? "" })),
+        ...eventActions("lead")
+    }
+};
+
+const SCREENS = {
+    journey: (w) => UI.journey({ state: w.state, names: w.names, assignments: currentTasks(w.record.events), level: partyLevel(), statLabel }),
+    downtime: (w) => UI.downtime({ state: w.state, names: w.names }), duel: (w) => UI.duel({ state: w.state, names: w.names, statLabel }),
+    campaign: (w) => UI.campaign({ state: w.state, level: partyLevel(), statLabel })
+};
+const button = (name, label, data = "") => `<button type="button" data-do="${name}"${data}>${label}</button>`;
+class RecordWindow extends SubsystemWindow {
+    get record() { return read(this.scene); }
+    get state() { return stateOf(this.record); }
+    get names() { return Object.fromEntries(membersOf(this.record).map((id) => [id, actorName(id)])); }
+    get title() { return this.record?.title ?? "Record"; }
+    add(event) { return ask("recordEvent", { record: this.scene, event }); }
+    history() { this.past = true; return this.render(); }
+    html() {
+        const r = this.record;
+        if (this.past) {
+            const s = this.state, titles = Object.fromEntries([...(s.projects ?? []), ...(s.groups ?? []), ...(s.threads ?? [])].map((x) => [x.id, x.title ?? x.name]));
+            return F.history({ title: r.title, entries: readLog(r.events).live.map((e) => F.describe(e, this.names, titles)) });
+        }
+        const map = r.kind === "journey" && !this.state.mapped && this.state.scouted >= this.state.scoutCost ? button("journeyMap", "Mark hex as mapped") : "";
+        const bar = `<div class="ss-row ss-record">${button("share", r.live ? "Stop sharing" : "Share with players", ` data-on="${!r.live}"`)}${["journey", "duel"].includes(r.kind) ? button("history", "History") : ""}${map}</div>`;
+        return SCREENS[r.kind](this).replace(/<\/header>/, `</header>${bar}`);
+    }
+    async act(name, d, event) {
+        const r = this.record;
+        if (!r) throw new Refused("That record is gone.");
+        if (name === "share") return ask("recordShare", { record: r.id, on: d.on === "true" });
+        if (name === "history") return this.history();
+        if (name === "historyBack") { this.past = false; return this.render(); }
+        if (name === "undo") {
+            const lost = undoCost(r, d.event), entries = readLog(r.events).live.filter((e) => lost.includes(e.id)).map((e) => F.describe(e, this.names));
+            if (entries.length && !(await sure("Undo", `<p>Undoing this also cancels what depended on it:</p><ul>${entries.map((e) => `<li>${esc(e.what)}</li>`).join("")}</ul>`))) return null;
+            return this.add({ type: "void", target: d.event });
+        }
+        if (!Object.hasOwn(ACTIONS[r.kind], name)) throw new Error(`No action ${name}`);
+        return ACTIONS[r.kind][name](this, d, event);
+    }
+    _onClose(options) { super._onClose(options); open.delete(this.scene); }
+}
+const CARDS = {
+    journey: (v, more) => UI.journeyPlayer({ view: v.view, ...more }), downtime: (v, more) => UI.downtimePlayer({ view: v.view, ...more }),
+    duel: (v, more) => UI.duelPlayer({ view: v.view, ...more, statLabel }), campaign: (v) => UI.campaignPlayer({ view: { ...v.view, title: v.title } })
+};
+class PlayerRecordWindow extends SubsystemWindow {
+    static DEFAULT_OPTIONS = { position: { width: 520, height: 640 } };
+    get view() { return recordViews.get(this.scene); }
+    get title() { return this.view?.title ?? "Record"; }
+    html() { const v = this.view; return CARDS[v.kind](v, { names: v.names, myActors: v.members.filter((id) => game.actors.get(id)?.isOwner) }); }
+    async act(name, d, event) {
+        if (name === "downPropose") return ask("recordPropose", { record: this.scene, actor: d.actor, text: d.text });
+        if (name === "duelRoll") return rollInitiative(this.scene, d.actor, d.stat, { event });
+        throw new Error(`No action ${name}`);
+    }
+    _onClose(options) { super._onClose(options); open.delete(this.scene); }
+}
+export function openRecord(id) {
+    if (!(game.user.isGM ? read(id) : recordViews.get(id))) { ui.notifications.warn("That record isn't available."); return null; }
+    if (!open.has(id)) open.set(id, new (game.user.isGM ? RecordWindow : PlayerRecordWindow)(id));
+    const app = open.get(id); app.render({ force: true }); return app;
+}
+export const listRecords = () => (game.user.isGM ? all() : [...recordViews.values()]).map((r) => ({ id: r.id, kind: r.kind, title: r.title, note: game.user.isGM ? (r.live ? "Shared with players" : "Hidden from players") : "Shared with you" }));
+export async function removeRecord(id) { await entryOf(id)?.delete(); }
+// Asks for what a new record needs. Resolves to its id, or null.
+export function newRecordForm(kind) {
+    if (!Object.hasOwn(KINDS, kind)) throw new Refused("Unknown kind of record.");
+    const people = kind === "duel" ? fighters() : sheets(), made = (title, setup) => ask("recordCreate", { kind, title, setup });
+    const forms = {
+        journey: [(x) => F.journeyForm({ ...x, roster: people }), (f) => made(f.title, F.readJourney(f, people))],
+        downtime: [(x) => F.downtimeForm({ ...x, roster: people }), (f) => made(f.title, F.readDowntime(f, people))],
+        duel: [(x) => F.duelForm({ ...x, people }), (f) => { const setup = F.readDuel(f); return made(setup.duelists.map(actorName).join(" vs. "), setup); }],
+        campaign: [F.titleForm, (f) => made(f.title, { title: String(f.title ?? "").trim() })]
+    };
+    return fill(`New ${KINDS[kind].label.toLowerCase()}`, ...forms[kind], "Create");
+}
+
+export function startRecords() {
+    game.socket.on(SOCKET, (data, senderId) => {
+        if (data?.kind !== "records" || game.user.isGM || !game.users.get(senderId)?.isGM) return;
+        const before = new Set(recordViews.keys());
+        if (data.all) recordViews.clear();
+        for (const v of data.list) { if (v.gone) recordViews.delete(v.id); else recordViews.set(v.id, v); changed(v.id); }
+        for (const id of before) if (!recordViews.has(id)) changed(id);
+        // One that has just been shared opens for the players in it. On joining, the list has them.
+        if (!data.all) for (const v of data.list) if (!v.gone && !before.has(v.id) && v.members.some((a) => game.actors.get(a)?.isOwner)) openRecord(v.id);
+    });
+    Hooks.on("createChatMessage", (m) => { onRoll(m).catch((e) => console.error(MODULE_ID, e)); });
+    const touched = (entry) => { if (!game.user.isGM || !entry.getFlag(MODULE_ID, RECORD_FLAG)) return; changed(entry.id); const r = read(entry.id); if (r) sendRecords(undefined, r); };
+    Hooks.on("createJournalEntry", touched); Hooks.on("updateJournalEntry", touched);
+    Hooks.on("deleteJournalEntry", (entry) => { if (!game.user.isGM || !entry.getFlag(MODULE_ID, RECORD_FLAG)) return; changed(entry.id); if (isActiveGM()) send({ kind: "records", list: [{ id: entry.id, gone: true }] }, game.users.filter((u) => u.active && !u.isGM).map((u) => u.id)); });
+    Hooks.on(`${MODULE_ID}.recordChanged`, (id) => { const app = open.get(id); if (app) { if (game.user.isGM ? read(id) : recordViews.has(id)) app.render(); else app.close(); } Hooks.callAll(`${MODULE_ID}.changed`, null); });
+    if (!game.user.isGM && game.users.activeGM) ask("recordViews").catch(() => {});
+    if (isActiveGM()) sendRecords();
+    Hooks.on("userConnected", () => setTimeout(() => sendRecords(), 500));
+}

@@ -3,7 +3,9 @@ import { MODULE_ID } from "./const.js";
 import { ask, views } from "./play.js";
 import { allScenes, entryOf, readScene } from "./store.js";
 import { postCheck } from "./checks.js";
+import { group, partyLevel, roster } from "./party.js";
 import { statLabel } from "./rolls.js";
+import { listRecords, newRecordForm, openRecord, removeRecord } from "./records.js";
 import { SubsystemWindow, extras, openScene, setListWindow } from "./windows.js";
 import { fromLibrary, generate, reroll } from "../src/builder/index.js";
 import { rosterOptions } from "../src/builder/roster.js";
@@ -14,12 +16,6 @@ import { Refused, stateOf } from "../src/engine/commands.js";
 import { validateSetup } from "../src/engine/scene.js";
 
 const { DialogV2 } = foundry.applications.api;
-const members = () => (game.actors.party?.members ?? []).filter((a) => a?.isOfType?.("character"));
-// Everyone a scene could hold: the party, and any other character a player owns.
-const roster = () => { const list = new Map(members().map((a) => [a.id, a])); for (const a of game.actors) if (a.type === "character" && a.hasPlayerOwner) list.set(a.id, a); return [...list.values()].map((a) => ({ id: a.id, name: a.name, level: a.level })); };
-// The party, or in a world that hasn't filled one in, every character a player owns.
-const group = () => { const own = members(); return own.length ? own : roster().map((x) => game.actors.get(x.id)); };
-const partyLevel = (list) => (list.length ? Math.max(1, Math.round(list.reduce((n, a) => n + a.level, 0) / list.length)) : 1);
 const sure = (title, text) => DialogV2.confirm({ window: { title }, content: `<p>${foundry.utils.escapeHTML(text)}</p>` });
 const started = (record) => record.live || record.events.length > 0;
 
@@ -137,10 +133,11 @@ class EditWindow extends SubsystemWindow {
     }
 }
 extras.edit = (scene, node) => new EditWindow(scene, node).render({ force: true });
-extras.groupCheck = () => openCheckForm();
+extras.groupCheck = (values) => openCheckForm(values);
 
 class CheckWindow extends SubsystemWindow {
-    constructor() { super("group-check"); this.stats = 1; this.values = {}; this.errors = []; }
+    // values: what to fill in first, such as an event's title, statistic and DC.
+    constructor(values = {}) { super(`group-check${values.title ? `-${foundry.utils.randomID(6)}` : ""}`); this.stats = 1; this.values = values; this.errors = []; }
     get title() { return "Group check"; }
     absorb(d) { this.values = d; }
     // The party, plus whatever tokens are selected. A selected token stands for itself, so copies of one creature roll apart.
@@ -161,7 +158,7 @@ class CheckWindow extends SubsystemWindow {
         await this.render();
     }
 }
-export function openCheckForm() { if (!game.user.isGM) return null; const app = new CheckWindow(); app.render({ force: true }); return app; }
+export function openCheckForm(values) { if (!game.user.isGM) return null; const app = new CheckWindow(values); app.render({ force: true }); return app; }
 
 class ScenesWindow extends SubsystemWindow {
     constructor() { super("scenes"); }
@@ -170,11 +167,12 @@ class ScenesWindow extends SubsystemWindow {
         const gm = game.user.isGM;
         const scenes = gm ? allScenes().map((r) => { const s = stateOf(r); return { id: r.id, title: r.setup.title, system: r.setup.system, draft: !started(r), note: started(r) ? `${s.status === "running" ? `Round ${s.round}` : "Finished"}${r.live ? ", shared with players" : ", hidden from players"}` : "Ready to start" }; })
             : [...views.values()].map((x) => ({ id: x.id, title: x.title, system: x.system, note: x.status === "running" ? "In progress" : "Finished" }));
-        return sceneList({ scenes, gm });
+        return sceneList({ scenes, gm, records: listRecords() });
     }
     async act(name, d) {
         const id = d.scene;
         const actions = {
+            newRecord: async () => { const made = await newRecordForm(d.kind); if (made) openRecord(made); }, openRecord: () => openRecord(d.record), deleteRecord: async () => { if (await sure("Delete record", "Delete this record and its history for good? This can't be undone.")) await removeRecord(d.record); },
             new: () => openBuilder(), groupCheck: () => openCheckForm(), editScene: () => openBuilder(id), openScene: () => openScene(id),
             startScene: async () => { if (!readScene(id).setup.party.length) throw new Refused("Choose the characters first. Edit the scene, then open Scene rules."); await ask("live", { scene: id, on: true }); openScene(id); },
             copyScene: () => { const { setup } = readScene(id); return ask("create", { setup: { ...setup, title: `${setup.title} (copy)` } }); },

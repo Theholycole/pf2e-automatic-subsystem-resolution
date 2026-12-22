@@ -7,18 +7,21 @@ import { degreeOf } from "../src/engine/degree.js";
 import { readRoll, rollTagged } from "./rolls.js";
 
 export const views = new Map();
+// Other files add commands here: name -> { player: whether players may ask for it, run(args, user) }.
+export const ops = new Map();
 const asks = new Map(), queues = new Map();
-const byOf = (user) => ({ gm: user.isGM, owns: (id) => !!game.actors.get(id)?.testUserPermission(user, "OWNER") });
+export const byOf = (user) => ({ gm: user.isGM, owns: (id) => !!game.actors.get(id)?.testUserPermission(user, "OWNER") });
 const changed = (id, quiet = false) => Hooks.callAll(`${MODULE_ID}.changed`, id, quiet);
-const send = (data, recipients) => { if (recipients.length) game.socket.emit(SOCKET, data, { recipients }); };
+export const send = (data, recipients) => { if (recipients.length) game.socket.emit(SOCKET, data, { recipients }); };
 
 // One change at a time for each scene, so two quick clicks can't overwrite each other.
-function queued(id, work) {
+export function queued(id, work) {
     const next = (queues.get(id) ?? Promise.resolve()).catch(() => {}).then(work);
     queues.set(id, next); next.catch(() => {}).finally(() => { if (queues.get(id) === next) queues.delete(id); });
     return next;
 }
 const handle = (op, args, user) => {
+    if (ops.has(op)) { if (!user.isGM && !ops.get(op).player) throw new Refused("Only the GM can do that."); return ops.get(op).run(args, user); }
     if (op === "create") { if (!user.isGM) throw new Refused("Only the GM can do that."); return createEntry(newRecord(args.setup, "new")); }
     if (op === "views") { sendViews([user]); return null; }
     return queued(args.scene, async () => {
@@ -57,7 +60,7 @@ async function onSocket(data, senderId) {
     if (data?.kind === "ask" && isActiveGM()) {
         let reply;
         try {
-            if (!from.isGM && ![...PLAYER_COMMANDS, "roll", "views"].includes(data.op)) throw new Refused("Only the GM can do that.");
+            if (!from.isGM && !ops.get(data.op)?.player && ![...PLAYER_COMMANDS, "roll", "views"].includes(data.op)) throw new Refused("Only the GM can do that.");
             reply = { value: await handle(data.op, data.args ?? {}, from) };
         } catch (error) { if (!(error instanceof Refused)) console.error(MODULE_ID, error); reply = { refused: error instanceof Refused ? error.message : "Something went wrong on the GM's side." }; }
         send({ kind: "reply", id: data.id, ...reply }, [senderId]);

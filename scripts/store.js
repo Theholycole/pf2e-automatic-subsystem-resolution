@@ -1,21 +1,27 @@
-// Scenes are journal entries only GMs own, one each, in their own folder. (docs/contract.md: what a player's browser can and can't get.)
+// Scenes and long records are journal entries only GMs own, one each, in their own folder. (docs/contract.md: what a player's browser can and can't get.)
 import { FLAG, MODULE_ID } from "./const.js";
 const FOLDER = "Subsystem scenes";
+const titleOf = (record) => record.title || record.setup.title;
 
-export const entryOf = (id) => { const entry = game.journal.get(id); return entry?.getFlag(MODULE_ID, FLAG) ? entry : null; };
-export function readScene(id) { const held = entryOf(id)?.getFlag(MODULE_ID, FLAG); return held ? { ...foundry.utils.deepClone(held), id } : null; }
-export const allScenes = () => game.journal.filter((e) => e.getFlag(MODULE_ID, FLAG)).map((e) => readScene(e.id));
-
+// flag: which kind of record this is, a scene's or a long record's.
+export function storeOf(flag, missing) {
+    const entryOf = (id) => { const entry = game.journal.get(id); return entry?.getFlag(MODULE_ID, flag) ? entry : null; };
+    const read = (id) => { const held = entryOf(id)?.getFlag(MODULE_ID, flag); return held ? { ...foundry.utils.deepClone(held), id } : null; };
+    return {
+        entryOf, read, all: () => game.journal.filter((e) => e.getFlag(MODULE_ID, flag)).map((e) => read(e.id)),
+        async create(record) {
+            const entry = await JournalEntry.create({ name: titleOf(record) || "Subsystem scene", folder: (await folder()).id, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { [MODULE_ID]: { [flag]: record } } }, { renderSheet: false });
+            return entry.id;
+        },
+        // The whole record replaces the old one. A merge would keep keys the new one dropped.
+        async write(record) {
+            const entry = entryOf(record.id);
+            if (!entry) throw new Error(missing);
+            await entry.update({ name: titleOf(record) || entry.name, flags: { [MODULE_ID]: { [flag]: foundry.data.operators.ForcedReplacement.create(record) } } });
+        }
+    };
+}
 async function folder() {
     return game.folders.find((f) => f.type === "JournalEntry" && f.getFlag(MODULE_ID, "scenes")) ?? Folder.create({ name: FOLDER, type: "JournalEntry", flags: { [MODULE_ID]: { scenes: true } } });
 }
-export async function createEntry(record) {
-    const entry = await JournalEntry.create({ name: record.setup.title || "Subsystem scene", folder: (await folder()).id, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { [MODULE_ID]: { [FLAG]: record } } }, { renderSheet: false });
-    return entry.id;
-}
-// The whole record replaces the old one. A merge would keep keys the new one dropped.
-export async function writeScene(record) {
-    const entry = entryOf(record.id);
-    if (!entry) throw new Error("That scene was deleted.");
-    await entry.update({ name: record.setup.title || entry.name, flags: { [MODULE_ID]: { [FLAG]: foundry.data.operators.ForcedReplacement.create(record) } } });
-}
+export const { entryOf, read: readScene, all: allScenes, create: createEntry, write: writeScene } = storeOf(FLAG, "That scene was deleted.");
