@@ -1,5 +1,5 @@
 // GM Core pp. 204–205. Original prompts for downtime or long stretches away.
-// Filter by organization level. Checks resolve uncertainty after the players choose.
+// `levels` is the organization's level. DCs still use the party's level, since the characters roll. Checks resolve uncertainty after the players choose.
 // Announce a windfall before rolling for extra benefits. No automatic roster or treasury changes.
 const way = (stat, label, adjust = "standard") => ({ stat, label, adjust });
 const outcomes = (criticalSuccess, success, failure, criticalFailure) => ({ criticalSuccess, success, failure, criticalFailure });
