@@ -21,6 +21,8 @@ Cole asked for one module that helps a GM **build, prepare, run and resolve** su
 | `src/builder/` | Turns a GM's choices plus the library into a setup | No |
 | `src/vehicles/` | Piloting, momentum, steering, reading vehicle text | No |
 | `src/journey/` | Clock, travel, hexploration day, random encounters | No |
+| `src/duel/` | Combat and spellcasting duels | No |
+| `src/campaign/` | Reputation, and later leadership and campaign tracking | No |
 | `scripts/` | Storage, sockets, rolls, chat cards, windows | Yes |
 
 `src/` stays free of Foundry globals, so node tests cover it.

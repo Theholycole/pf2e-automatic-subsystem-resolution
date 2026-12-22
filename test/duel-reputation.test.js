@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as D from "../src/duel/rules.js";
+import { change, reputationAt } from "../src/campaign/reputation.js";
+
+const roll = (stat, total, trained = true) => ({ stat, total, trained });
+const both = (kind, a, b) => D.rollInitiative(D.rollInitiative(D.newDuel({ kind, duelists: ["a", "b"] }), "a", a), "b", b);
+test("combat duels: each choice gives its reaction, stronger against the right one", () => {
+    const d = both("combat", roll("intimidation", 20), roll("perception", 15));
+    assert.deepEqual(D.reaction(d, "a"), { id: "bullying-press", label: "Bullying Press", stronger: true }); assert.equal(D.reaction(d, "b").stronger, false);
+    assert.equal(D.reaction(both("combat", roll("deception", 9, false), roll("intimidation", 9)), "a"), null);
+    assert.deepEqual(D.order(d), ["a", "b"]); assert.deepEqual(D.order(d, { later: "a" }), ["b", "a"]); assert.equal(D.order(both("combat", roll("deception", 9), roll("deception", 9))), null);
+    assert.throws(() => D.rollInitiative(D.newDuel({ kind: "combat", duelists: ["a", "b"] }), "a", roll("arcana", 9)), /can't be used/);
+});
+test("combat duels roll initiative every round, spellcasting duels once", () => {
+    assert.equal(D.ready(D.nextRound(both("combat", roll("deception", 9), roll("deception", 8)))), false);
+    assert.equal(D.ready(D.nextRound(both("spell", roll("arcana", 9), roll("perception", 8)))), true);
+});
+test("tradition focus: counters its own tradition, and changes only with training", () => {
+    const d = both("spell", roll("arcana", 9), roll("perception", 8));
+    assert.equal(D.canCounter(d, "a", "arcane"), true); assert.equal(D.canCounter(d, "a", "divine"), false); assert.equal(D.canCounter(d, "b", "arcane"), false);
+    assert.equal(D.canCounter(D.changeFocus(d, "a", "divine", { trained: true }), "a", "divine"), true);
+    assert.throws(() => D.changeFocus(d, "a", "divine", { trained: false }), /training/); assert.throws(() => D.changeFocus(d, "b", "divine", { trained: true }), /no tradition focus/);
+});
+test("a duelist never sees what the other rolled, not even through their own reaction", () => {
+    const view = D.duelView(both("combat", roll("intimidation", 20), roll("perception", 15)), "a"), text = JSON.stringify(view);
+    assert.doesNotMatch(text, /perception|15|"stronger":true/); assert.equal(view.own.stat, "intimidation"); assert.equal(D.duelView(both("combat", roll("deception", 3), roll("deception", 4))).own, null);
+});
+test("a duel ends once, the agreed way or by cheating", () => {
+    const d = D.newDuel({ kind: "combat", duelists: ["a", "b"], ends: ["firstBlood"] });
+    assert.throws(() => D.end(d, { winner: "a", why: "knockout" })); const over = D.end(d, { winner: "b", why: "cheated" }); assert.throws(() => D.end(over, { why: "firstBlood" }), /over/); assert.throws(() => D.nextRound(over), /over/);
+});
+test("reputations change at the printed points", () => {
+    assert.deepEqual([-50, -30, -29, -15, -14, -5, -4, 4, 5, 14, 15, 29, 30, 50].map((p) => reputationAt(p).id), ["hunted", "hunted", "hated", "hated", "disliked", "disliked", "ignored", "ignored", "liked", "liked", "admired", "admired", "revered", "revered"]);
+});
+test("small favors stop counting with a group that already likes them", () => {
+    assert.deepEqual(change(4, { kind: "favor", size: "minor" }), { points: 5, change: 1, counted: true }); assert.equal(change(5, { kind: "favor", size: "minor" }).counted, false);
+    assert.equal(change(15, { kind: "favor", size: "moderate" }).counted, false); assert.equal(change(30, { kind: "disservice", size: "minor" }).counted, false); assert.equal(change(-15, { kind: "disservice", size: "moderate" }).counted, false);
+    assert.equal(change(48, { kind: "favor", size: "major" }).points, 50); assert.equal(change(20, { kind: "disservice", size: "major", ruinous: true }).points, -5); assert.equal(change(-10, { kind: "disservice", size: "major", ruinous: true }).points, -15);
+});
