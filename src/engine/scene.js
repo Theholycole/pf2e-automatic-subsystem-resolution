@@ -97,7 +97,7 @@ export function replay(setup, events = []) {
         if (e.type === "attempt") {
             const node = setup.nodes.find((n) => n.id === e.node);
             const free = e.free || node?.free, key = e.actor;
-            if (!node || (!e.points && e.points !== 0 && !isDegree(e.degree)) || nodes[e.node].done || blockedBy(setup, state, e.actor, e.node) || (state.chase && setup.nodes[state.chase.party]?.id !== e.node) || (system.onePerRound && !free && state.acted[key])) { state.ignored.push(e.id); continue; }
+            if (!node || (!e.points && e.points !== 0 && !isDegree(e.degree)) || nodes[e.node].done || !nodes[e.node].open || blockedBy(setup, state, e.actor, e.node) || (state.chase && setup.nodes[state.chase.party]?.id !== e.node) || (system.onePerRound && !free && state.acted[key])) { state.ignored.push(e.id); continue; }
             let degree = e.degree;
             if (e.edge && system.edge && state.edge[e.edge] && !state.edge[e.edge].spent && ["failure", "criticalFailure"].includes(degree)) {
                 const edge = state.edge[e.edge]; edge.spent = true;

@@ -6,6 +6,8 @@ import { approachDC } from "./scene.js";
 export function publicView(record, { actors = [] } = {}) {
     const { setup, state, shown = {} } = record, see = setup.show ?? {}, system = SYSTEMS[setup.system];
     const index = state.chase?.party;
+    // An idea is used once. Voiding its roll gives it back.
+    const gone = new Set((record.events ?? []).filter((e) => e.type === "void").map((e) => e.target)), used = new Set((record.events ?? []).filter((e) => e.approach && !gone.has(e.id)).map((e) => e.approach));
     const nodes = setup.nodes.flatMap((node, i) => {
         const at = state.nodes[node.id];
         const visible = shown.nodes?.includes(node.id) || (at.open && !node.hidden && (!state.chase || i <= index));
@@ -13,8 +15,8 @@ export function publicView(record, { actors = [] } = {}) {
         return [{
             id: node.id, title: node.title, read: node.read ?? "", done: at.done, current: state.chase ? i === index : !at.done, mode: node.mode ?? "group",
             ...(see.progress && node.need != null ? { points: at.points, need: node.need, by: node.mode === "individual" ? { ...at.by } : undefined } : {}),
-            approaches: (node.approaches ?? []).filter((w) => w.for ? actors.includes(w.for) && !record.events?.some((e) => e.approach === w.id) : !w.hidden || shown.approaches?.includes(`${node.id}:${w.id}`)).map((w) => ({ id: w.id, stat: w.stat, label: w.label ?? "", ...(w.for ? { for: w.for } : {}), ...(see.dcs ? { dc: approachDC(setup, state, node, w) } : {}) })),
-            ...(system.discover && node.discover?.length ? { discovery: node.discover.map((w) => ({ id: w.id, stat: w.stat, label: w.label ?? "" })) } : {})
+            approaches: (node.approaches ?? []).filter((w) => w.for ? actors.includes(w.for) && !used.has(w.id) : !w.hidden || shown.approaches?.includes(`${node.id}:${w.id}`)).map((w) => ({ id: w.id, stat: w.stat, label: w.label ?? "", ...(w.for ? { for: w.for } : {}), ...(see.dcs ? { dc: approachDC(setup, state, node, w) } : {}) })),
+            ...(system.discover && node.discover?.length ? { discovery: node.discover.filter((w) => !w.hidden || shown.approaches?.includes(`${node.id}:${w.id}`)).map((w) => ({ id: w.id, stat: w.stat, label: w.label ?? "" })) } : {})
         }];
     });
     return {

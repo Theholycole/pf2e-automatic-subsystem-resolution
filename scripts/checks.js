@@ -6,6 +6,8 @@ import { resolveDC } from "../src/engine/dc.js";
 import { readRoll, rollTagged, statLabel } from "./rolls.js";
 
 const NAMES = { criticalSuccess: "Critical success", success: "Success", failure: "Failure", criticalFailure: "Critical failure" };
+// Each participant is one actor by UUID, so two unlinked goblins from the same sheet roll apart. An actor's plain id works too.
+const actorOf = ({ uuid }) => { const found = game.actors.get(uuid) ?? fromUuidSync(uuid); return found?.documentName === "Token" ? found.actor : found?.documentName === "Actor" ? found : null; };
 let last = Promise.resolve();
 const queued = (work) => (last = last.catch(() => {}).then(work));
 
@@ -29,33 +31,34 @@ function cardHTML(check) {
     const buttons = closed ? "" : check.stats.map((s) => `<button type="button" data-subsystem-roll="${esc(s.stat)}">${esc(statLabel(s.stat))}${check.showDC ? ` DC ${s.dc}` : ""}</button>`).join("");
     return `<section class="pf2e-subsystem-check"><header><h3>${esc(check.title)}</h3><p>${esc(GROUP_MODES[check.mode].label)}</p></header>${check.text ? `<p>${esc(check.text)}</p>` : ""}<ul>${rows}</ul><p class="verdict">${secret ? closed ? "Everyone has rolled" : "Waiting for rolls" : esc(verdictText(check, v))}</p><div class="buttons">${buttons}</div></section>`;
 }
-// spec: { title, text?, mode, actors: [id | { id, side }], stats: [{ stat, dc: DC spec }], level?, needed?, lead?, secret?, showDC? }
+// spec: { title, text?, mode, actors: [actor id or UUID, or { id, side }], stats: [{ stat, dc: DC spec }], level?, needed?, lead?, secret?, showDC? }
 export async function postCheck(spec) {
     if (!game.user.isGM) throw new Error("Only a GM can ask for a group check.");
     if (!Object.hasOwn(GROUP_MODES, spec.mode)) throw new RangeError(`Unknown group check ${spec.mode}`);
-    const actors = spec.actors.map((a) => (typeof a === "string" ? { id: a } : a)).map((a) => { const actor = game.actors.get(a.id); if (!actor) throw new Error(`No actor ${a.id}`); return { id: a.id, name: actor.name, side: a.side ?? "a" }; });
+    const actors = spec.actors.map((a) => (typeof a === "string" ? { id: a } : a)).map((a, i) => { const actor = actorOf({ uuid: a.id }); if (!actor) throw new Error(`No actor ${a.id}`); return { id: `p${i}`, uuid: actor.uuid, name: actor.token?.name ?? actor.name, side: a.side ?? "a" }; });
+    const lead = spec.lead == null ? null : actors.find((a) => a.uuid === actorOf({ uuid: spec.lead })?.uuid)?.id ?? null;
     if (!actors.length || !spec.stats?.length) throw new Error("A group check needs characters and at least one statistic.");
-    if (spec.mode === "lead" && !actors.some((a) => a.id === spec.lead)) throw new Error("Choose who leads.");
+    if (spec.mode === "lead" && !lead) throw new Error("Choose who leads.");
     const level = spec.level ?? game.actors.party?.level ?? 1;
-    const check = { title: spec.title || "Group check", text: spec.text ?? "", mode: spec.mode, actors, stats: spec.stats.map((s) => ({ stat: s.stat, dc: resolveDC(s.dc, { level }) })), needed: spec.needed ?? null, lead: spec.lead ?? null, secret: !!spec.secret, showDC: !!spec.showDC, results: {} };
+    const check = { title: spec.title || "Group check", text: spec.text ?? "", mode: spec.mode, actors, stats: spec.stats.map((s) => ({ stat: s.stat, dc: resolveDC(s.dc, { level }) })), needed: spec.needed ?? null, lead, secret: !!spec.secret, showDC: !!spec.showDC, results: {} };
     return ChatMessage.create({ content: cardHTML(check), speaker: { alias: "Group check" }, flags: { [MODULE_ID]: { [CHECK_FLAG]: check } } });
 }
 export async function rollCheck(messageId, stat, { actors = null, event = null, skipDialog } = {}) {
     const check = game.messages.get(messageId)?.getFlag(MODULE_ID, CHECK_FLAG), choice = check?.stats.find((s) => s.stat === stat);
     if (!choice) return [];
-    const open = check.actors.filter((a) => !check.results[a.id] && game.actors.get(a.id)?.isOwner);
-    const chosen = actors ? open.filter((a) => actors.includes(a.id)) : pickActors(open);
+    const open = check.actors.filter((a) => !check.results[a.id] && actorOf(a)?.isOwner);
+    const chosen = actors ? open.filter((a) => actors.some((x) => actorOf({ uuid: x })?.uuid === a.uuid)) : pickActors(open);
     if (!chosen.length) { ui.notifications.warn("None of your characters still needs to roll. A GM can select a token first."); return []; }
     const rolls = [];
-    for (const a of chosen) rolls.push(await rollTagged(game.actors.get(a.id), { stat, dc: { value: choice.dc, visible: check.showDC }, secret: check.secret, title: check.title, tag: ["check", messageId, a.id], event, skipDialog }));
+    for (const a of chosen) rolls.push(await rollTagged(actorOf(a), { stat, dc: { value: choice.dc, visible: check.showDC }, secret: check.secret, title: check.title, tag: ["check", messageId, a.id], event, skipDialog }));
     return rolls;
 }
 // Selected tokens win. Otherwise a player's own character, or whatever single one is left.
 function pickActors(open) {
-    const picked = new Set((canvas.tokens?.controlled ?? []).map((t) => t.actor?.id));
-    const selected = open.filter((a) => picked.has(a.id));
+    const picked = new Set((canvas.tokens?.controlled ?? []).map((t) => t.actor?.uuid));
+    const selected = open.filter((a) => picked.has(a.uuid));
     if (selected.length) return selected;
-    const own = open.filter((a) => a.id === game.user.character?.id);
+    const own = open.filter((a) => a.uuid === game.user.character?.uuid);
     return own.length ? own : game.user.isGM && open.length > 1 ? [] : open;
 }
 async function onRoll(message) {
@@ -63,10 +66,10 @@ async function onRoll(message) {
     const roll = readRoll(message);
     if (roll?.tag[0] !== "check") return;
     const [, id, actorId] = roll.tag;
-    if (!message.author?.isGM && !game.actors.get(actorId)?.testUserPermission(message.author, "OWNER")) return;
     await queued(async () => {
         const card = game.messages.get(id), check = foundry.utils.deepClone(card?.getFlag(MODULE_ID, CHECK_FLAG));
         if (!check?.actors.some((a) => a.id === actorId) || (check.results[actorId] && !roll.reroll)) return;
+        if (!message.author?.isGM && !actorOf(check.actors.find((a) => a.id === actorId))?.testUserPermission(message.author, "OWNER")) return;
         const stat = message.flags.pf2e.context.options.find((o) => o.startsWith("check:statistic:") && !o.startsWith("check:statistic:base:"))?.slice(16);
         const dc = message.flags.pf2e.context.dc?.value;
         const degree = DEGREES.includes(roll.degree) ? roll.degree : Number.isFinite(dc) ? degreeOf({ total: roll.total, die: roll.die, dc }) : null;

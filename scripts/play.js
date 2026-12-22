@@ -100,9 +100,10 @@ async function onRoll(message) {
 export function startPlay() {
     game.socket.on(SOCKET, (data, senderId) => { onSocket(data, senderId).catch((e) => console.error(MODULE_ID, e)); });
     Hooks.on("createChatMessage", onRoll);
-    const touched = (entry) => { if (!entry.getFlag(MODULE_ID, FLAG)) return; changed(entry.id); const r = readScene(entry.id); if (r) sendViews(undefined, r); };
+    // Players hear about scenes only through their own copy, never from the journal.
+    const touched = (entry) => { if (!game.user.isGM || !entry.getFlag(MODULE_ID, FLAG)) return; changed(entry.id); const r = readScene(entry.id); if (r) sendViews(undefined, r); };
     Hooks.on("createJournalEntry", touched); Hooks.on("updateJournalEntry", touched);
-    Hooks.on("deleteJournalEntry", (entry) => { if (entry.getFlag(MODULE_ID, FLAG)) { changed(entry.id); if (isActiveGM()) send({ kind: "views", list: [{ id: entry.id, gone: true }] }, game.users.filter((u) => u.active && !u.isGM).map((u) => u.id)); } });
+    Hooks.on("deleteJournalEntry", (entry) => { if (game.user.isGM && entry.getFlag(MODULE_ID, FLAG)) { changed(entry.id); if (isActiveGM()) send({ kind: "views", list: [{ id: entry.id, gone: true }] }, game.users.filter((u) => u.active && !u.isGM).map((u) => u.id)); } });
     if (!game.user.isGM && game.users.activeGM) ask("views").catch(() => {});
     // A GM who joins or takes over sends everyone a fresh copy.
     if (isActiveGM()) sendViews();

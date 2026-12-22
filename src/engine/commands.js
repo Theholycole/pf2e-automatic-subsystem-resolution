@@ -24,6 +24,7 @@ function add(r, event) {
         const now = stateOf(r);
         if (now.status !== "running") refuse("This scene has ended.");
         if (event.actor && now.acted[event.actor]) refuse("That character has already acted this round.");
+        if (event.type === "attempt" && !now.nodes[event.node].open) refuse("Open that challenge first.");
         const block = event.node && blockedBy(r.setup, now, event.actor, event.node);
         if (block) refuse(`Deal with this first: ${block.title}.`);
         refuse("That can't be done right now.");
@@ -118,6 +119,7 @@ export function rollFor(record, { actor, node: nodeId, approach }, by) {
         if (!seen || !known) refuse("That option isn't available.");
     }
     if (state.nodes[node.id].done) refuse("That's already done.");
+    if (!state.nodes[node.id].open) refuse("Open that challenge first.");
     if (state.chase && i !== state.chase.party) refuse("The group isn't at that obstacle.");
     const block = discover ? null : blockedBy(record.setup, state, actor, node.id);
     if (block) refuse(`Deal with this first: ${block.title}.`);

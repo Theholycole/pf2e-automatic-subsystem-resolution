@@ -75,3 +75,18 @@ test("an open complication comes first for whoever it affects", () => {
     r = run(r, "attempt", { id: "3", actor: "b", node: "o", degree: "success" }, gm);
     r = run(r, "attempt", { id: "4", actor: "a", node: "c", degree: "failure" }, gm); assert.equal(stateOf(r).awareness, 1); assert.equal(stateOf(r).nodes.c.done, true);
 });
+test("closed challenges take no attempts, and a hidden complication keeps its name", () => {
+    const s = { schema: 1, system: "infiltration", title: "T", level: 1, party: ["a"], nodes: [{ id: "o", title: "Door", need: 3, approaches: [{ id: "w", stat: "stealth", dc: { type: "level" } }] }, { id: "c", kind: "complication", hidden: true, title: "Traitor" }] };
+    let r = live(s); assert.throws(() => run(r, "attempt", { id: "1", actor: "a", node: "c", degree: "failure" }, gm), /Open/);
+    assert.equal(replay(s, [{ id: "1", type: "attempt", actor: "a", node: "c", degree: "failure" }]).awareness, 0);
+    r = run(r, "open", { id: "2", node: "c" }, gm);
+    assert.throws(() => rollFor(r, { actor: "a", node: "o", approach: "w" }, ann), (e) => !/Traitor/.test(e.message));
+});
+test("a hidden Discover option stays hidden, and voiding an idea's roll gives the idea back", () => {
+    const s = setup(); s.nodes[0].discover[0].hidden = true;
+    let r = live(s); const see = () => publicView({ ...r, state: stateOf(r) }, { actors: ["a"] }).nodes[0]; assert.deepEqual(see().discovery, []);
+    r = run(r, "propose", { id: "p", actor: "a", node: "n", text: "Sing" }, ann);
+    r = run(r, "answer", { id: "x", proposal: "p", verdict: "roll", stat: "performance", dc: { type: "level" } }, gm);
+    r = run(r, "attempt", { id: "1", actor: "a", node: "n", approach: "idea-p", degree: "failure" }, gm); assert.equal(see().approaches.length, 1);
+    r = run(r, "void", { id: "2", target: "1" }, gm); assert.equal(see().approaches.length, 2);
+});
