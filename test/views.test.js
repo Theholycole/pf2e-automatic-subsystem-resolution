@@ -88,9 +88,11 @@ test("roster preselects by ID, escapes names and derives level and size from che
     const html = builder({roster});
     assert.match(html,/2 characters · Party level 7/);
     assert.equal((html.match(/ checked/g)??[]).length,2);
+    assert.match(html, /name="party\.a"/);
+    assert.match(html, /name="party\.b"/);
     assert.doesNotMatch(html,/<em>|name="level"|name="partySize"/);
     assert.match(html,/Tom &amp; Sam/);
-    const options = {"member.b":false,level:18,partySize:4};
+    const options = {"party.b":false,level:18,partySize:4};
     assert.match(builder({roster,options}),/1 character · Party level 5/);
     const {setup}=generate({...options,roster});
     assert.deepEqual(setup.party,["a"]);
