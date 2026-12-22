@@ -2,7 +2,8 @@
 import { SYSTEMS } from "./systems.js";
 import { approachDC } from "./scene.js";
 
-export function publicView(record) {
+// actors: the ids of the actors this viewer plays; an approach the GM allowed for one character shows only to its player.
+export function publicView(record, { actors = [] } = {}) {
     const { setup, state, shown = {} } = record, see = setup.show ?? {}, system = SYSTEMS[setup.system];
     const index = state.chase?.party;
     const nodes = setup.nodes.flatMap((node, i) => {
@@ -12,7 +13,7 @@ export function publicView(record) {
         return [{
             id: node.id, title: node.title, read: node.read ?? "", done: at.done, current: state.chase ? i === index : !at.done, mode: node.mode ?? "group",
             ...(see.progress && node.need != null ? { points: at.points, need: node.need, by: node.mode === "individual" ? { ...at.by } : undefined } : {}),
-            approaches: (node.approaches ?? []).filter((w) => !w.hidden || shown.approaches?.includes(`${node.id}:${w.id}`)).map((w) => ({ id: w.id, stat: w.stat, label: w.label ?? "", ...(see.dcs ? { dc: approachDC(setup, state, node, w) } : {}) }))
+            approaches: (node.approaches ?? []).filter((w) => w.for ? actors.includes(w.for) && !record.events?.some((e) => e.approach === w.id) : !w.hidden || shown.approaches?.includes(`${node.id}:${w.id}`)).map((w) => ({ id: w.id, stat: w.stat, label: w.label ?? "", ...(w.for ? { for: w.for } : {}), ...(see.dcs ? { dc: approachDC(setup, state, node, w) } : {}) }))
         }];
     });
     return {
@@ -22,6 +23,7 @@ export function publicView(record) {
         ...(see.progress ? { points: state.points } : {}),
         ...(see.awareness ? { awareness: state.awareness } : {}),
         ...(see.pursuers && state.chase ? { chase: { ...state.chase } } : {}),
+        proposals: (record.proposals ?? []).filter((p) => actors.includes(p.actor)).map((p) => ({ id: p.id, actor: p.actor, node: p.node, text: p.text, status: p.status, answer: p.answer ?? "" })),
         reveals: (shown.reveals ?? []).map((r) => ({ id: r.id, title: r.title, text: r.text }))
     };
 }

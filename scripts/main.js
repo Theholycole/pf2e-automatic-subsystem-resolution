@@ -1,0 +1,19 @@
+import { MODULE_ID } from "./const.js";
+import { ask, rollOption, startPlay, views } from "./play.js";
+import { postCheck, rollCheck, startChecks, verdictOf } from "./checks.js";
+import { allScenes, readScene } from "./store.js";
+import { stateOf, waiting } from "../src/engine/commands.js";
+import { GROUP_MODES } from "../src/engine/group.js";
+import { SYSTEMS } from "../src/engine/systems.js";
+import { levelDC, resolveDC } from "../src/engine/dc.js";
+
+Hooks.once("ready", () => {
+    game.modules.get(MODULE_ID).api = {
+        // Scenes. ask("create", { setup }) gives the scene's id; docs/contract.md lists the other commands, each with { scene, ... }.
+        ask, rollOption, scenes: () => (game.user.isGM ? allScenes() : [...views.values()]), scene: (id) => (game.user.isGM ? readScene(id) : views.get(id) ?? null), stateOf, waiting,
+        // Group checks and DCs.
+        groupCheck: postCheck, rollCheck, verdictOf, GROUP_MODES, SYSTEMS, levelDC, resolveDC
+    };
+    startPlay(); startChecks();
+    Hooks.callAll(`${MODULE_ID}.ready`, game.modules.get(MODULE_ID).api);
+});

@@ -1,0 +1,83 @@
+// Group checks: one chat card, any actors, any statistics. It works on its own or for a scene.
+import { CHECK_FLAG, MODULE_ID, esc, isActiveGM } from "./const.js";
+import { GROUP_MODES, groupVerdict } from "../src/engine/group.js";
+import { DEGREES, degreeOf } from "../src/engine/degree.js";
+import { resolveDC } from "../src/engine/dc.js";
+import { readRoll, rollTagged, statLabel } from "./rolls.js";
+
+const NAMES = { criticalSuccess: "Critical success", success: "Success", failure: "Failure", criticalFailure: "Critical failure" };
+let last = Promise.resolve();
+const queued = (work) => (last = last.catch(() => {}).then(work));
+
+function verdictText(check, v) {
+    if (check.mode === "progress") return `${v.points} ${v.points === 1 ? "point" : "points"} so far`;
+    if (check.mode === "opposed") return `${v.sides.a} to ${v.sides.b}${v.done ? v.winner ? `. ${v.winner === "a" ? "The first" : "The second"} side wins.` : ". It's a tie." : ""}`;
+    if (check.mode === "individual") return `${v.passed} succeeded`;
+    if (check.mode === "lead") return v.done ? `The leader's result: ${NAMES[v.degree].toLowerCase()}` : "Waiting for the leader";
+    if (!v.done) return check.mode === "anyone" ? "Waiting for a success" : `${v.passed} of ${v.needed} successes`;
+    return v.degree === "success" || v.degree === "criticalSuccess" ? "The group succeeds" : "The group fails";
+}
+export function verdictOf(check) {
+    const results = Object.entries(check.results).map(([actor, r]) => ({ actor, degree: r.degree, side: check.actors.find((a) => a.id === actor)?.side }));
+    return groupVerdict(check.mode, results, { pending: check.actors.filter((a) => !check.results[a.id]).map((a) => a.id), needed: check.needed, lead: check.lead });
+}
+function cardHTML(check) {
+    const v = verdictOf(check), secret = check.secret;
+    const rows = check.actors.map((a) => { const r = check.results[a.id]; return `<li data-actor="${esc(a.id)}"><span class="name">${esc(a.name)}${check.lead === a.id ? " (leader)" : ""}</span><span class="result ${r && !secret ? r.degree : ""}">${r ? secret ? "Rolled" : NAMES[r.degree] : "Not rolled"}</span></li>`; }).join("");
+    const buttons = v.done ? "" : check.stats.map((s) => `<button type="button" data-subsystem-roll="${esc(s.stat)}">${esc(statLabel(s.stat))}${check.showDC ? ` DC ${s.dc}` : ""}</button>`).join("");
+    return `<section class="pf2e-subsystem-check"><header><h3>${esc(check.title)}</h3><p>${esc(GROUP_MODES[check.mode].label)}</p></header>${check.text ? `<p>${esc(check.text)}</p>` : ""}<ul>${rows}</ul><p class="verdict">${secret ? v.done ? "Everyone has rolled" : "Waiting for rolls" : esc(verdictText(check, v))}</p><div class="buttons">${buttons}</div></section>`;
+}
+// spec: { title, text?, mode, actors: [id | { id, side }], stats: [{ stat, dc: DC spec }], level?, needed?, lead?, secret?, showDC? }
+export async function postCheck(spec) {
+    if (!game.user.isGM) throw new Error("Only a GM can ask for a group check.");
+    if (!Object.hasOwn(GROUP_MODES, spec.mode)) throw new RangeError(`Unknown group check ${spec.mode}`);
+    const actors = spec.actors.map((a) => (typeof a === "string" ? { id: a } : a)).map((a) => { const actor = game.actors.get(a.id); if (!actor) throw new Error(`No actor ${a.id}`); return { id: a.id, name: actor.name, side: a.side ?? "a" }; });
+    if (!actors.length || !spec.stats?.length) throw new Error("A group check needs characters and at least one statistic.");
+    if (spec.mode === "lead" && !actors.some((a) => a.id === spec.lead)) throw new Error("Choose who leads.");
+    const level = spec.level ?? game.actors.party?.level ?? 1;
+    const check = { title: spec.title || "Group check", text: spec.text ?? "", mode: spec.mode, actors, stats: spec.stats.map((s) => ({ stat: s.stat, dc: resolveDC(s.dc, { level }) })), needed: spec.needed ?? null, lead: spec.lead ?? null, secret: !!spec.secret, showDC: !!spec.showDC, results: {} };
+    return ChatMessage.create({ content: cardHTML(check), speaker: { alias: "Group check" }, flags: { [MODULE_ID]: { [CHECK_FLAG]: check } } });
+}
+export async function rollCheck(messageId, stat, { actors = null, event = null, skipDialog } = {}) {
+    const check = game.messages.get(messageId)?.getFlag(MODULE_ID, CHECK_FLAG), choice = check?.stats.find((s) => s.stat === stat);
+    if (!choice) return [];
+    const open = check.actors.filter((a) => !check.results[a.id] && game.actors.get(a.id)?.isOwner);
+    const chosen = actors ? open.filter((a) => actors.includes(a.id)) : pickActors(open);
+    if (!chosen.length) { ui.notifications.warn("None of your characters still needs to roll. A GM can select a token first."); return []; }
+    const rolls = [];
+    for (const a of chosen) rolls.push(await rollTagged(game.actors.get(a.id), { stat, dc: { value: choice.dc, visible: check.showDC }, secret: check.secret, title: check.title, tag: ["check", messageId, a.id], event, skipDialog }));
+    return rolls;
+}
+// Selected tokens win. Otherwise a player's own character, or whatever single one is left.
+function pickActors(open) {
+    const picked = new Set((canvas.tokens?.controlled ?? []).map((t) => t.actor?.id));
+    const selected = open.filter((a) => picked.has(a.id));
+    if (selected.length) return selected;
+    const own = open.filter((a) => a.id === game.user.character?.id);
+    return own.length ? own : game.user.isGM && open.length > 1 ? [] : open;
+}
+async function onRoll(message) {
+    if (!isActiveGM()) return;
+    const roll = readRoll(message);
+    if (roll?.tag[0] !== "check") return;
+    const [, id, actorId] = roll.tag;
+    if (!message.author?.isGM && !game.actors.get(actorId)?.testUserPermission(message.author, "OWNER")) return;
+    await queued(async () => {
+        const card = game.messages.get(id), check = foundry.utils.deepClone(card?.getFlag(MODULE_ID, CHECK_FLAG));
+        if (!check?.actors.some((a) => a.id === actorId) || (check.results[actorId] && !roll.reroll)) return;
+        const stat = message.flags.pf2e.context.options.find((o) => o.startsWith("check:statistic:") && !o.startsWith("check:statistic:base:"))?.slice(16);
+        const dc = message.flags.pf2e.context.dc?.value;
+        const degree = DEGREES.includes(roll.degree) ? roll.degree : Number.isFinite(dc) ? degreeOf({ total: roll.total, die: roll.die, dc }) : null;
+        if (!degree || !check.stats.some((s) => s.dc === dc)) return;
+        check.results[actorId] = { degree, total: roll.total, stat, messageId: message.id };
+        await card.update({ content: cardHTML(check), flags: { [MODULE_ID]: { [CHECK_FLAG]: check } } });
+        const verdict = verdictOf(check);
+        if (verdict.done) Hooks.callAll(`${MODULE_ID}.checkDone`, id, verdict);
+    });
+}
+export function startChecks() {
+    Hooks.on("createChatMessage", (m) => { onRoll(m).catch((e) => console.error(MODULE_ID, e)); });
+    Hooks.on("renderChatMessageHTML", (message, html) => {
+        for (const button of html.querySelectorAll("[data-subsystem-roll]")) button.addEventListener("click", (event) => { rollCheck(message.id, button.dataset.subsystemRoll, { event }).catch((e) => console.error(MODULE_ID, e)); });
+    });
+}

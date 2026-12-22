@@ -44,6 +44,13 @@ export function replay(setup, events = []) {
     const state = { round: 1, points: setup.start ?? 0, nodes, acted: {}, crossed: [], awareness: setup.awareness?.start ?? 0, dcShift: 0, edge: Object.fromEntries((setup.edge ?? []).map((e) => [e.id, { ...e }])), chase: null, status: "running", notes: [], ignored: [] };
     const tiers = system.awareness ? setup.awareness?.tiers ?? awarenessTiers(needOf(setup) || 10) : [];
     if (setup.system === "chase") { const k = CHASE_KINDS[setup.chase.kind]; state.chase = { party: setup.chase.party ?? k.party, pursuers: setup.chase.pursuers ?? k.pursuers }; }
+    // The pursued side acts first each round (p. 192), so a quarry the party chases moves before the party's turns, round 1 included.
+    const quarryMoves = (event, pace) => {
+        state.chase.pursuers += pace ?? setup.chase.pace ?? 1;
+        const { party, pursuers } = state.chase;
+        if (pursuers >= setup.nodes.length) { state.status = "failed"; cross("chase:lost", event, {}); }
+        else if (party >= pursuers) { state.status = "won"; cross("chase:won", event, {}); }
+    };
     const seen = new Set();
     const cross = (key, event, extra) => { if (!seen.has(key)) { seen.add(key); state.crossed.push({ key, event, ...extra }); } };
     const checkThresholds = (event) => {
@@ -78,6 +85,7 @@ export function replay(setup, events = []) {
         if (state.status === "won") cross("chase:won", event, {});
     };
     checkThresholds(null);
+    if (setup.system === "chase" && setup.chase.kind === "pursue") quarryMoves(null, setup.chase.firstPace);
     for (const e of events) {
         if (e.type === "void" || voided.has(e.id)) continue;
         if (state.status !== "running" && !["adjust", "status", "note"].includes(e.type)) { state.ignored.push(e.id); continue; }
@@ -108,10 +116,13 @@ export function replay(setup, events = []) {
             if (system.awareness) state.awareness += setup.awareness?.perRound ?? 1;
             if (state.chase) {
                 const kind = setup.chase.kind;
-                if (state.chase.pursuers != null) state.chase.pursuers += e.pace ?? setup.chase.pace ?? 1;
+                if (kind === "pursue") {
+                    // The lead counts at the end of the round, before the quarry moves again.
+                    if (state.chase.pursuers - state.chase.party >= (setup.chase.escapeLead ?? 3)) state.status = "failed";
+                    else quarryMoves(e.id, e.pace);
+                } else if (state.chase.pursuers != null) state.chase.pursuers += e.pace ?? setup.chase.pace ?? 1;
                 const { party, pursuers } = state.chase, lead = setup.chase.escapeLead ?? 3;
                 if (kind === "flee") { if (pursuers >= party) state.status = "failed"; else if (party - pursuers >= lead) state.status = "won"; }
-                if (kind === "pursue") { if (party >= pursuers) state.status = "won"; else if (pursuers >= setup.nodes.length || pursuers - party >= lead) state.status = "failed"; }
                 if (kind === "race" && pursuers >= setup.nodes.length) state.status = "failed";
             }
             const limit = setup.rounds ?? null;

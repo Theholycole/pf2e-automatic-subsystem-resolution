@@ -88,8 +88,30 @@ At least three approaches, using abilities different kinds of characters are goo
 
 `generate(options, library, random) -> { setup, notes }` and `reroll(setup, nodeId, options, library, random) -> setup`. `random` is a function like `Math.random`, so a test can fix the result. The setup must pass `validateSetup`.
 
+## Commands
+
+Every change goes through `run(record, name, args, by)` in `src/engine/commands.js`, on the active GM's client. It returns a new record or throws `Refused` with a sentence for the person who clicked.
+
+- GM: `live`, `edit`, `attempt`, `reroll`, `discover`, `void`, `round`, `adjust`, `open`, `edge`, `status`, `show`, `reveal`, `dismiss`, `answer`.
+- Players: `propose { actor, node, text }` and `pass { actor }`.
+- `waiting(record)` gives the thresholds and ideas the GM hasn't dealt with. A threshold never shows itself to players: the GM reveals or dismisses it.
+
+The record also holds `live` (players can see it), `handled` and `proposals`. An accepted idea becomes an approach with `for: actorId`, which only that character's player sees, or an approach for everyone when the GM saves it.
+
 ## Hidden information
 
-World journals, settings and flags reach every player's browser. The record goes in a world compendium only GMs can open, and players get `publicView(record)`, an allow-list copy. This still needs a live test with a player login.
+Tested on Foundry 14.367 with a GM, a second GM and a player (2026-12-22):
 
-A player's client rolls the statistic with no DC. The GM's client reads the total and the die, works out the degree and writes the event.
+| Stored in | A player's browser gets it |
+|---|---|
+| A world journal nobody else owns | Yes |
+| A compendium only GMs can open | Yes, on every change and on request |
+| A per-user setting | Yes |
+| A whispered chat message | Yes |
+| A module socket message with `recipients` | Only the recipients |
+
+So Foundry has no private storage. A scene is kept as a journal entry only GMs own, which makes it as private as every other GM journal: no player sees it in Foundry, but someone reading their browser's data could. The README says so. Encrypting it was rejected, because a lost browser key would lose the GM's prep.
+
+Windows and cards for players are built only from `publicView`, sent to each player with `recipients`. A window for players must never read the journal.
+
+A roll gets its DC when the player clicks, passed to PF2e with `visible: false` unless the GM shows DCs. PF2e then applies feats, rerolls and secret checks itself.
