@@ -9,7 +9,7 @@ import { fromLibrary, generate, reroll } from "../src/builder/index.js";
 import { rosterOptions } from "../src/builder/roster.js";
 import { library } from "../src/content/index.js";
 import { builder } from "../src/ui/index.js";
-import { addTo, checkForm, freshId, libraryBrowser, nodeEditor, readCheck, readNode, readSetup, removeFrom, sceneList, setupEditor } from "../src/ui/editors.js";
+import { addTo, checkForm, freshId, keepNew, libraryBrowser, nodeEditor, readCheck, readNode, readSetup, removeFrom, sceneList, setupEditor } from "../src/ui/editors.js";
 import { Refused, stateOf } from "../src/engine/commands.js";
 import { validateSetup } from "../src/engine/scene.js";
 
@@ -113,7 +113,7 @@ export function openBuilder(sceneId = null) {
 
 // Changing a scene that has started: its rules, or one challenge. What has already happened stays and is worked out again.
 class EditWindow extends SubsystemWindow {
-    constructor(scene, node) { super(`edit-${scene}`); this.target = scene; const { setup } = readScene(scene); this.node = node ?? null; this.item = structuredClone(node ? setup.nodes.find((n) => n.id === node) : setup); this.errors = []; }
+    constructor(scene, node) { super(`edit-${scene}`); this.target = scene; const { setup } = readScene(scene); this.node = node ?? null; this.item = structuredClone(node ? setup.nodes.find((n) => n.id === node) : setup); this.opened = structuredClone(this.item); this.errors = []; }
     get title() { return this.node ? "Edit challenge" : "Scene rules"; }
     absorb(d) { this.item = this.node ? readNode(d, this.item) : readSetup(d, this.item); }
     html() { return this.node ? nodeEditor({ node: this.item, system: readScene(this.target).setup.system, errors: this.errors, statLabel }) : setupEditor({ setup: this.item, roster: roster(), errors: this.errors }); }
@@ -127,7 +127,7 @@ class EditWindow extends SubsystemWindow {
         else if (name === "remove") this.item = removeFrom(this.item, d.list, d.index);
         else if (name === "doneNode" || name === "doneSetup") {
             // The challenges come from the live scene: one may have gained an option since this window opened.
-            await ask("edit", { scene: this.target, setup: this.node ? { ...setup, nodes: setup.nodes.map((n) => (n.id === this.node ? this.item : n)) } : { ...this.item, nodes: setup.nodes } });
+            await ask("edit", { scene: this.target, setup: this.node ? { ...setup, nodes: setup.nodes.map((n) => (n.id === this.node ? keepNew(this.opened, this.item, n) : n)) } : { ...this.item, nodes: setup.nodes } });
             return this.close();
         } else throw new Error(`No action ${name}`);
         this.current = true;

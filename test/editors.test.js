@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addTo, checkForm, nodeEditor, readCheck, readNode, readSetup, removeFrom, setupEditor } from "../src/ui/editors.js";
+import { addTo, checkForm, keepNew, nodeEditor, readCheck, readNode, readSetup, removeFrom, setupEditor } from "../src/ui/editors.js";
 import { validateSetup } from "../src/engine/scene.js";
 import { awarenessTiers } from "../src/engine/systems.js";
 
@@ -45,4 +45,9 @@ test("an unnamed Lore stays a Lore, and the successes needed fit the group", () 
     assert.equal(fieldsOf(checkForm({ people, level: 4, values: f }))["way.0.stat"], "lore");
     const n = readNode({ ...fieldsOf(nodeEditor({ node, system: "influence" })), "discover.0.stat": "lore" }, node);
     assert.equal(validateSetup({ schema: 1, system: "influence", level: 1, party: [], nodes: [n] })[0].text, "Name the Lore");
+});
+test("an idea accepted while the challenge's editor was open survives the save", () => {
+    const idea = { id: "idea-p", stat: "arcana", label: "", dc: { type: "level" }, for: "a" }, live = { ...node, approaches: [...node.approaches, idea] };
+    const edited = removeFrom({ ...node, title: "New" }, "approaches", 0), saved = keepNew(node, edited, live);
+    assert.equal(saved.title, "New"); assert.deepEqual(saved.approaches.map((w) => w.id), ["a1", "idea-p"]);
 });

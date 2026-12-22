@@ -55,6 +55,15 @@ export function readNode(f, node) {
     if (node.facts?.length) next.facts = node.facts.map((x, i) => (`facts.${i}.text` in f ? { ...x, text: f[`facts.${i}.text`].trim(), falseText: f[`facts.${i}.falseText`].trim() } : x));
     return next;
 }
+// Saving an editor that was open during play: an option the live challenge gained since (a player's accepted idea) stays, and one the
+// GM removed here goes.
+export function keepNew(opened, edited, live) {
+    const had = new Set((opened.approaches ?? []).map((w) => w.id));
+    let own = edited.approaches ?? [];
+    const gained = (live.approaches ?? []).filter((w) => !had.has(w.id)), taken = new Set(gained.map((w) => w.id));
+    own = own.map((w) => (taken.has(w.id) ? { ...w, id: freshId([...own, ...live.approaches], "a") } : w));
+    return { ...edited, approaches: [...own, ...gained] };
+}
 export function addTo(item, list) {
     const all = item[list] ?? [], id = freshId(all, list[0]);
     const entry = list === "approaches" || list === "discover" ? blankWay(id) : list === "facts" ? { id, category: "bias", text: "", falseText: "" } : list === "edge" ? { id, title: "", dud: false } : { id, at: (all.at(-1)?.at ?? 0) + 1, title: "", text: "", gm: "" };
