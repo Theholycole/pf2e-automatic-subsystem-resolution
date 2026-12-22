@@ -14,8 +14,11 @@ function faceOf({ uuid }, actor) {
     const name = token?.name ?? actor.name, known = (token?.playersCanSeeName ?? true) || (actor.hasPlayerOwner && name === actor.name);
     return { name: known ? name : "Someone", gmName: name === actor.name ? name : `${name} (${actor.name})`, hidden: !!token?.hidden };
 }
-// A creature can hide, or be unmasked, while the card is up.
-const refreshed = (check) => { for (const a of check.actors) { const actor = actorOf(a); if (actor) Object.assign(a, faceOf({ uuid: a.face }, actor)); } return check; };
+// A creature can hide, or be unmasked, while the card is up. If its token is gone or stands for someone else now, it stays as it was last seen.
+const refreshed = (check) => {
+    for (const a of check.actors) { const found = fromUuidSync(a.face), actor = found?.documentName === "Token" ? found.actor : found; if (actor?.uuid === a.uuid) Object.assign(a, faceOf({ uuid: a.face }, actor)); }
+    return check;
+};
 const closedFor = (check) => (check.secret ? check.actors.every((a) => check.results[a.id]) : verdictOf(check).done);
 let last = Promise.resolve();
 const queued = (work) => (last = last.catch(() => {}).then(work));
