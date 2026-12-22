@@ -23,8 +23,12 @@ export function storeOf(flag, missing) {
             const entry = entryOf(record.id);
             if (!entry) throw new Error(missing);
             // Another module can stop an update without an error, so this looks at what was kept.
+            let failed = null;
             try { await entry.update({ name: titleOf(record) || entry.name, flags: { [MODULE_ID]: { [flag]: foundry.data.operators.ForcedReplacement.create(record) } } }); }
-            finally { if (!foundry.utils.objectsEqual(plain(entryOf(record.id)?.getFlag(MODULE_ID, flag)), plain(record))) throw new Refused(UNSAVED); }
+            catch (error) { failed = error; }
+            if (!foundry.utils.objectsEqual(plain(entryOf(record.id)?.getFlag(MODULE_ID, flag)), plain(record))) throw failed ?? new Refused(UNSAVED);
+            // It was kept, so asking again would do it twice. The error came from something that listens to updates.
+            if (failed) console.error(MODULE_ID, failed);
         }
     };
 }

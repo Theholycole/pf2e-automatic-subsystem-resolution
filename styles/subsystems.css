@@ -147,3 +147,4 @@
 .pf2e-ss .ss-choices button { justify-items: start; justify-content: start; height: auto; }
 .pf2e-ss h4 { font-family: inherit; }
 .pf2e-ss > [data-form]:first-child { margin-top: 0; }
+.pf2e-subsystem-hint { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 9999; padding: 8px 14px; background: #193f42; color: white; border-top: 3px solid #c99749; border-radius: 4px; pointer-events: none; }

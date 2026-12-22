@@ -55,7 +55,7 @@ function sendRecords(users = game.users.filter((u) => u.active && !u.isGM), only
     if (!isActiveGM()) return;
     for (const user of users) if (!user.isGM) {
         const owns = byOf(user).owns;
-        const list = (only ? [only] : all()).map((r) => { if (!r.live) return { id: r.id, gone: true }; const copy = publicRecord(r, membersOf(r).filter(owns)); return { ...copy, names: Object.fromEntries(copy.members.map((id) => [id, publicName(game.actors.get(id))])) }; });
+        const list = (only ? [only] : all()).map((r) => { if (!r.live) return { id: r.id, gone: true }; const copy = publicRecord(r, membersOf(r).filter(owns)); const names = Object.fromEntries(copy.members.map((id) => [id, publicName(game.actors.get(id))])); return { ...copy, names, title: r.kind === "duel" ? Object.values(names).join(" vs. ") : copy.title }; });
         send({ kind: "records", list, all: !only }, [user.id]);
     }
 }
@@ -136,7 +136,7 @@ const ACTIONS = {
     },
     duel: {
         duelRoll: (w, d, event) => rollInitiative(w.scene, d.actor, d.stat, { event }),
-        duelRecord: (w, d) => fill("Initiative", F.initiativeForm, (f) => { const total = whole(f.total); if (total == null) throw new Refused("Enter the total."); return w.add({ type: "initiative", actor: d.actor, stat: d.stat, total, trained: !!f.trained }); }),
+        duelRecord: (w, d, event, { round } = w.state) => fill("Initiative", F.initiativeForm, (f) => { const total = whole(f.total); if (total == null) throw new Refused("Enter the total."); return w.add({ type: "initiative", round, actor: d.actor, stat: d.stat, total, trained: !!f.trained }); }),
         duelFocus: (w, d) => fill("Change focus", F.focusForm, (f) => { const skill = Object.keys(TRADITIONS).find((k) => TRADITIONS[k] === f.tradition); return w.add({ type: "focus", actor: d.actor, tradition: f.tradition, trained: trained(game.actors.get(d.actor), skill) }); }),
         duelSecond: (w, d) => w.add({ type: "second", actor: d.actor }), duelTie: (w, d) => w.add({ type: "tie", actor: d.first }), duelNext: (w) => w.add({ type: "next" }),
         duelEnd: async (w, d) => { if (await sure("End the duel", `<p>${d.winner ? `${esc(actorName(d.winner))} wins?` : "Call it a draw?"}</p>`)) await w.add({ type: "end", why: d.why, winner: d.winner ?? null }); }

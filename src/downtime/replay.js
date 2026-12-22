@@ -213,7 +213,7 @@ const actions = {
 
 // A GM confirmation describes an external change. A later void can invalidate its
 // basis, but must never silently reopen the same item for a second payment.
-function settlement(s, e) {
+export function settlement(s, e) {
     const item = [...s.projects, ...s.bills].find(x => x.id === e.item);
     check(item?.status === "complete", "Complete that project or bill before confirming it.");
     return { item:e.item, actor:item.actor, amountCp:item.amountCp, hp:item.hp ?? 0,
@@ -222,7 +222,9 @@ function settlement(s, e) {
 function apply(s, e, confirmed) {
     if (e.type === "settle") {
         check(!confirmed.has(e.item), "That item has already been settled.");
-        confirmed.set(e.item, {event:e.id, details:settlement(s,e), review:false});
+        // e.confirmed is what the GM saw when confirming, whatever later corrections make of the work.
+        const now = settlement(s,e), details = e.confirmed ? {...e.confirmed, item:e.item, by:e.by ?? null} : now;
+        confirmed.set(e.item, {event:e.id, details, review:JSON.stringify(details) !== JSON.stringify(now)});
     } else {
         check(Object.hasOwn(actions,e.type), "Choose a known downtime event.");
         actions[e.type](s,e);

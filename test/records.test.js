@@ -51,6 +51,8 @@ test("a roll stays in its own round, and the same duelist can go first in two ti
 test("a confirmed payment can't be changed by a reroll", () => {
     const r = make("downtime", { spanDays: 7, party }, { type: "project", data: { id: "j", actor: "a", kind: "earn-income", title: "Mill", days: 7, terms: { taskLevel: 1, skill: "crafting", rank: "trained" } } }, { type: "schedule", project: "j", days: 1 }, { type: "advance", days: 1 }, { type: "result", project: "j", degree: "success" }, { type: "finish", project: "j" });
     assert.equal(stateOf(replaceRoll(r, "e3", { id: "n", degree: "failure" })).projects[0].degree, "failure"); assert.throws(() => replaceRoll(addEvent(r, { id: "s", type: "settle", item: "j" }), "e3", { id: "n", degree: "failure" }), /already confirmed/);
+    const undone = replaceRoll(addEvent(addEvent(r, { id: "s", type: "settle", item: "j" }), { id: "v", type: "void", target: "s" }), "e3", { id: "n", degree: "failure" }), [paid] = stateOf(undone).settlements; assert.equal(paid.amountCp, 20); assert.equal(paid.review, true);
+    const kept = addEvent(r, { id: "s", type: "settle", item: "j" }); assert.equal(stateOf(kept).settlements[0].review, false); const [changed] = stateOf({ ...kept, events: kept.events.map((e) => (e.id === "e3" ? { ...e, degree: "failure" } : e)) }).settlements; assert.equal(changed.amountCp, 20); assert.equal(changed.review, true);
     assert.deepEqual(publicRecord(r, []).members, []); assert.deepEqual(publicRecord(r, ["b"]).members, ["b"]);
 });
 test("undoing a day takes its tasks with it", () => {
@@ -59,5 +61,5 @@ test("undoing a day takes its tasks with it", () => {
 });
 test("a job needs its Lore named", async () => {
     const { readProject } = await import("../src/ui/forms.js"), f = { actor: "a", days: "2", rank: "trained", taskLevel: "1", "dc.stat": "lore", "dc.lore": "", "dc.own": "none" };
-    assert.throws(() => readProject(f, { kind: "earn-income" }, "x"), /Name the Lore/); assert.equal(readProject({ ...f, "dc.lore": "Sailing", "dc.own": "own", "dc.type": "level", "dc.adjust": "standard" }, { kind: "personal-goal" }, "x").terms.skill, "lore:Sailing");
+    assert.throws(() => readProject(f, { kind: "earn-income" }, "x"), /Name the Lore/); assert.equal(readProject({ ...f, "dc.lore": "Sailing" }, { kind: "personal-goal" }, "x").terms.skill, "lore:Sailing"); assert.deepEqual(readProject({ ...f, "dc.stat": "" }, { kind: "personal-goal" }, "x").terms, {});
 });

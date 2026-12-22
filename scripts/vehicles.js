@@ -1,0 +1,191 @@
+// Driving a vehicle on the map. Its state is a flag on its token. The active GM's client makes every change; the pilot's player asks for it.
+import { MODULE_ID, isActiveGM, newId } from "./const.js";
+import { ask, attemptText, byOf, ops, queued } from "./play.js";
+import { SubsystemWindow, hudButton } from "./windows.js";
+import { readRoll, rollTagged, statLabel } from "./rolls.js";
+import { boxOf, middle, pickPoint, shownName, toFeet, toPixels } from "./mappick.js";
+import { Refused } from "../src/engine/commands.js";
+import { damageFormula, readPiloting, readSpeed } from "../src/vehicles/read.js";
+import * as R from "../src/vehicles/rules.js";
+import { carried, covers, meet, outline, planMove } from "../src/vehicles/map.js";
+import { norm } from "../src/vehicles/steer.js";
+import { FRONTS, collisionCard, vehicle as screen } from "../src/ui/vehicle.js";
+
+const FLAG = "vehicle", open = new Map();
+const { DialogV2 } = foundry.applications.api;
+const tokenOf = (uuid) => { const t = fromUuidSync(uuid); return t?.documentName === "Token" && t.actor?.type === "vehicle" ? t : null; };
+const need = (uuid) => tokenOf(uuid) ?? (() => { throw new Refused("That vehicle isn't on the map any more."); })();
+const blank = (token) => ({ state: R.newState(), pending: null, front: token.width > token.height ? "right" : "up", feet: 0, speedAt: 0, sluggish: false, terrain: "normal", adjust: "standard" });
+export const held = (token) => ({ ...blank(token), ...foundry.utils.deepClone(token.getFlag(MODULE_ID, FLAG) ?? {}) });
+const save = (token, data) => token.update({ flags: { [MODULE_ID]: { [FLAG]: foundry.data.operators.ForcedReplacement.create(data) } } });
+const aboardOf = (token, h) => h.state.aboard.map((id) => token.parent.tokens.get(id)).filter(Boolean);
+const broken = (actor) => { const hp = actor.system.attributes?.hp; return !!actor.hasCondition?.("broken") || (hp?.brokenThreshold > 0 && hp.value <= hp.brokenThreshold); };
+// The players of anyone aboard, and of the vehicle itself, can work it.
+const mayDrive = (token, user) => user.isGM || token.actor.testUserPermission(user, "OWNER") || aboardOf(token, held(token)).some((t) => t.actor?.testUserPermission(user, "OWNER"));
+
+function facts(token) {
+    const h = held(token), d = token.actor.system.details, size = d.space ?? {}, box = boxOf(token), isBroken = broken(token.actor), { speeds } = readSpeed(d.speed);
+    const own = h.feet || speeds[h.speedAt]?.feet || speeds[0]?.feet || 0, base = readPiloting(d.pilotingCheck, d.level.value);
+    return { h, box, broken: isBroken, speeds, speed: R.speedOf(own, { broken: isBroken }), shape: { long: size.long || Math.max(box.w, box.h), wide: size.wide || Math.min(box.w, box.h) },
+        pose: { ...middle(box), heading: norm((token._source.rotation ?? 0) + FRONTS[h.front]) }, checks: base.map((c) => ({ stat: c.stat, label: statLabel(c.stat), dc: R.pilotingDC(c.dc, { terrain: h.terrain, adjust: h.adjust, broken: isBroken }) })),
+        collision: { dc: R.collisionDC(token.actor.system.attributes.collisionDC?.value ?? 15, { broken: isBroken }), formula: damageFormula(token.actor.system.attributes.collisionDamage?.value)[0] ?? "1d6" } };
+}
+function bodies(token, h) {
+    const on = new Set([token.id, ...h.state.aboard, h.pending?.passed]), high = token.actor.system.details.space?.high || 5;
+    return token.parent.tokens.filter((t) => t.actor && !on.has(t.id) && !["loot", "party", "army"].includes(t.actor.type) && !t.actor.isDead && Math.abs((t._source.elevation ?? 0) - (token._source.elevation ?? 0)) < Math.max(5, high)).map(boxOf);
+}
+const planFor = (token, f, point) => { const p = f.h.pending, plan = planMove(f.pose, point, p, { ...f.shape, sluggish: f.h.sluggish }); return plan.ok ? { ...plan, met: meet(plan, f.shape, token.actor.size, bodies(token, f.h), { collides: p.collides, rammed: p.rammed }) } : plan; };
+
+const change = (uuid, user, work) => queued(uuid, async () => { const token = need(uuid); if (!mayDrive(token, user)) throw new Refused("Only the people aboard can do that."); return work(token, facts(token)); });
+const gmOnly = (user) => { if (!user.isGM) throw new Refused("Only the GM can do that."); };
+const settled = (h) => { if (h.pending) throw new Refused("Finish its move first."); };
+const COMMANDS = {
+    settings(token, { h }, a, user) { gmOnly(user); return save(token, { ...h, feet: Math.max(0, Number(a.feet) || 0), speedAt: Number(a.speedAt) || 0, terrain: Object.hasOwn(R.TERRAIN, a.terrain) ? a.terrain : "normal", adjust: a.adjust || "standard", front: Object.hasOwn(FRONTS, a.front) ? a.front : "up", sluggish: a.sluggish === "yes" }); },
+    reset(token, { h }, a, user) { gmOnly(user); return save(token, { ...h, state: { ...R.newState(), aboard: h.state.aboard }, pending: null }); },
+    board(token, { h, pose, shape }) { const on = token.parent.tokens.filter((t) => t.id !== token.id && t.actor?.isOfType?.("creature") && covers(pose, shape, (() => { const m = middle(boxOf(t)); return { x: m.x - 0.5, y: m.y - 0.5, w: 1, h: 1 }; })())).map((t) => t.id); return save(token, { ...h, state: { ...h.state, aboard: on, pilot: on.includes(h.state.pilot) ? h.state.pilot : null } }); },
+    unboard(token, { h }) { return save(token, { ...h, state: { ...h.state, aboard: [], pilot: null } }); },
+    pilot(token, { h }, a, user) { gmOnly(user); if (!h.state.aboard.includes(a.who)) throw new Refused("Choose someone aboard."); return save(token, { ...h, state: { ...h.state, pilot: a.who } }); },
+    stop(token, { h }) { settled(h); if (!R.canStop(h.state)) throw new Refused("It isn't in motion, or nobody has control."); return save(token, { ...h, state: R.stop(h.state) }); },
+    endTurn(token, { h }) { settled(h); return runaway(token, h); },
+    round(token, { h }) { settled(h); return save(token, { ...h, state: R.nextRound(h.state) }); },
+    async place(token, f, { x, y }, user) {
+        const p = f.h.pending;
+        if (!p || p.ram) throw new Refused("It has no move to make.");
+        if (p.gmOnly) gmOnly(user);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Refused("Choose a point on the map.");
+        const plan = planFor(token, f, { x, y });
+        if (!plan.ok) throw new Refused(plan.why);
+        const { met } = plan;
+        await move(token, f, plan, met);
+        await finish(token, f.h, p, met);
+        const all = [...met.over.map((id) => ({ id, how: "over" })), ...(met.ram ? [{ id: met.ram, how: "ram" }] : [])].map((b) => { const t = token.parent.tokens.get(b.id); return { ...b, name: shownName(t), uuid: t.uuid }; });
+        if (all.length) await ChatMessage.create({ content: collisionCard({ name: token.name, bodies: all, dc: f.collision.dc, formula: f.collision.formula }), speaker: { alias: token.name } });
+    },
+    ramStops(token, { h, collision }, a, user) {
+        gmOnly(user); if (!h.pending?.ram) throw new Refused("It isn't ramming anything.");
+        return save(token, done(h, { ...h.pending, left: 0 })).then(() => ChatMessage.create({ content: `<section class="pf2e-subsystem-check"><header><h3>${foundry.utils.escapeHTML(token.name)}</h3><p>Ram</p></header><p>The vehicle and its pilot take the same collision damage, with no save.</p><p>@Damage[${collision.formula}[bludgeoning]]</p></section>`, speaker: { alias: token.name } }));
+    },
+    ramOn(token, { h }, a, user) { gmOnly(user); if (!h.pending?.ram) throw new Refused("It isn't ramming anything."); return save(token, { ...h, pending: { ...h.pending, ram: null, rammed: true, passed: h.pending.ram } }); }
+};
+// The move is over: what the vehicle did this round.
+const done = (h, p) => ({ ...h, pending: null, state: p.kind === "runaway" ? R.afterRunaway(h.state, p.gone) : R.afterDrive(h.state, p.kind, { controlled: p.controlled }, p.gone) });
+async function finish(token, h, p, met) {
+    const gone = (p.gone ?? 0) + met.feet;
+    if (met.ram && met.left >= 0) return save(token, { ...h, pending: { ...p, gone, feet: met.left, ram: met.ram, ramName: shownName(token.parent.tokens.get(met.ram)) } });
+    return save(token, done(h, { ...p, gone }));
+}
+async function move(token, f, plan, met) {
+    const scene = token.parent, corner = (m, t) => ({ x: Math.round(toPixels(scene, m.x) - t._source.width * scene.grid.size / 2), y: Math.round(toPixels(scene, m.y) - t._source.height * scene.grid.size / 2) });
+    const turned = met.end.heading - f.pose.heading, stops = plan.steps.filter((s) => s.feet > 0 && s.feet < met.feet - 0.01 && Math.round(s.feet / 2.5) % 4 === 0).concat(met.feet > 0 ? [met.end] : []);
+    // The deck carries everyone on it, whatever walls or terrain their own tokens would meet.
+    const free = { showRuler: false, constrainOptions: { ignoreWalls: true, ignoreCost: true } };
+    for (const s of stops) {
+        const updates = [{ _id: token.id, ...corner(s, token), rotation: norm(s.heading - FRONTS[f.h.front]) }];
+        for (const t of aboardOf(token, f.h)) updates.push({ _id: t.id, ...corner(carried(f.pose, s, middle(f.riders.get(t.id))), t), ...(t.lockRotation ? {} : { rotation: norm(f.turns.get(t.id) + s.heading - f.pose.heading) }) });
+        await scene.updateEmbeddedDocuments("Token", updates, { movement: Object.fromEntries(updates.map((u) => [u._id, free])), animation: { duration: 220, easing: "linear" }, [MODULE_ID]: { drive: true } });
+        await new Promise((r) => setTimeout(r, 200));
+    }
+    return turned;
+}
+// A vehicle in motion that nobody drove or stopped gets away from its pilot.
+function runaway(token, h) {
+    if (!R.runsAway(h.state)) return null;
+    const feet = R.uncontrolledFeet(h.state);
+    if (!feet) return save(token, { ...h, state: R.afterRunaway(h.state, 0) });
+    return save(token, { ...h, pending: { kind: "runaway", feet, turn: false, must: true, drift: 0, collides: true, controlled: false, gmOnly: true, gone: 0, why: "Nobody drove or stopped it, so it runs on by itself." } });
+}
+ops.set("vehicle", { player: true, run: ({ token, act, ...args }, user) => change(token, user, (t, f) => {
+    if (!Object.hasOwn(COMMANDS, act)) throw new Refused("Unknown command.");
+    f.riders = new Map(aboardOf(t, f.h).map((x) => [x.id, boxOf(x)])); f.turns = new Map(aboardOf(t, f.h).map((x) => [x.id, x._source.rotation ?? 0]));
+    return COMMANDS[act](t, f, args, user);
+}).then(() => null) });
+
+// Piloting checks. The DC stays with the GM: a player's request brings back only what the roll needs.
+ops.set("vehicleRoll", { player: true, run: ({ token, kind, check, who }, user) => change(token, user, (t, { h, checks }) => {
+    settled(h);
+    const c = checks[Number(check)], id = kind === "control" ? who : h.state.pilot, rider = t.parent.tokens.get(id);
+    if (!c || !rider || !h.state.aboard.includes(id)) throw new Refused("Choose someone aboard and a piloting check.");
+    if (!user.isGM && !byOf(user).owns(rider.actorId) && !rider.actor.testUserPermission(user, "OWNER")) throw new Refused("That isn't your character.");
+    if (kind !== "control" && !R.canDrive(h.state)) throw new Refused(h.state.controlled ? "It has already used its one move action this round." : "Nobody has control of it.");
+    return { stat: c.stat, rider: rider.uuid, dc: { value: c.dc, visible: false }, penalty: R.DRIVES[kind]?.penalty ?? 0, title: t.name, label: kind === "control" ? "Take Control" : R.DRIVES[kind].label, tag: ["vehicle", token, kind, id, String(check), newId()] };
+}) });
+async function roll(token, kind, check, who, event) {
+    const plan = await ask("vehicleRoll", { token, kind, check, who }), actor = fromUuidSync(plan.rider).actor;
+    return rollTagged(actor, { ...plan, event, modifiers: plan.penalty ? [new game.pf2e.Modifier({ slug: "reckless-drive", label: "Three actions", modifier: plan.penalty, type: "untyped" })] : [] });
+}
+async function onRoll(message) {
+    if (!isActiveGM()) return;
+    const r = readRoll(message);
+    if (r?.tag[0] !== "vehicle" || !r.degree) return;
+    const [, uuid, kind, who, check, attempt] = r.tag;
+    await attemptText(() => change(uuid, message.author, (token, f) => {
+        const { h } = f, rider = token.parent.tokens.get(who);
+        if (!message.author.isGM && !rider?.actor?.testUserPermission(message.author, "OWNER")) return null;
+        if (message.flags.pf2e.context.dc?.value !== f.checks[Number(check)]?.dc) throw new Refused("The DC changed after that roll. Roll again.");
+        // A reroll counts until the vehicle has moved.
+        if (r.reroll && h.pending?.attempt !== attempt && h.took?.attempt !== attempt) throw new Refused("The vehicle has already moved, so the reroll changes nothing.");
+        if (kind === "control") { const before = r.reroll ? h.took.before : h.state; return save(token, { ...h, state: R.takeControl(before, who, r.degree), took: { attempt, before } }); }
+        if (!r.reroll) { settled(h); if (!R.canDrive(h.state) || h.state.pilot !== who) throw new Refused("It has already used its one move action this round."); }
+        else if (h.pending.gone || h.pending.ram) throw new Refused("The vehicle has already moved, so the reroll changes nothing.");
+        const result = R.driveResult(kind, r.degree, f.speed), reckless = !!R.DRIVES[kind].reckless, failed = result.must;
+        return save(token, { ...h, took: null, pending: { ...result, kind, attempt, gone: 0, drift: failed && reckless ? 45 : 0, gmOnly: failed && reckless,
+            why: !failed ? result.turn ? "It can turn as it goes." : "Straight ahead." : result.controlled ? "The check failed, so it goes its full Speed straight ahead." : "The pilot lost control of it. The GM can let it drift up to 45 degrees." } });
+    }));
+}
+
+class VehicleWindow extends SubsystemWindow {
+    static DEFAULT_OPTIONS = { position: { width: 560, height: 620 } };
+    constructor(uuid) { super(uuid.replaceAll(".", "-")); this.uuid = uuid; }
+    get title() { return tokenOf(this.uuid)?.name ?? "Vehicle"; }
+    html() {
+        const token = need(this.uuid), f = facts(token), { h } = f;
+        return screen({ name: token.name, gm: game.user.isGM, state: h.state, pending: h.pending, broken: f.broken, speeds: f.speeds, speed: f.speed, speedAt: h.speedAt, feet: h.feet, pilot: h.state.pilot, aboard: aboardOf(token, h).map((t) => ({ id: t.id, name: game.user.isGM ? t.name : shownName(t) })), checks: f.checks, sluggish: h.sluggish, front: h.front, terrain: h.terrain, adjust: h.adjust, penalty: R.attackPenalty(h.state) });
+    }
+    async act(name, d, event) {
+        const send = (act, args = {}) => ask("vehicle", { token: this.uuid, act, ...args });
+        if (name === "drive") return roll(this.uuid, d.kind, d.check, null, event);
+        if (name === "control") return roll(this.uuid, "control", d.check, d.who, event);
+        if (name === "place") return this.place(send);
+        if (name === "reset" && !(await DialogV2.confirm({ window: { title: "Start over" }, content: "<p>Forget its motion and its pilot? Everyone stays aboard.</p>" }))) return null;
+        return send(name, d);
+    }
+    async place(send) {
+        const token = need(this.uuid), p = held(token).pending;
+        await this.minimize();
+        try {
+            const point = await pickPoint(token.parent.id, (at) => {
+                const f = facts(token); if (!f.h.pending) return { ok: false, label: "" };
+                const plan = planFor(token, f, at); if (!plan.ok) return { ok: false, label: plan.why };
+                const { met } = plan, wall = !game.user.isGM && hitsWall(token.parent, plan, met.feet), hit = [...met.over, met.ram].filter(Boolean).length;
+                return { ok: !wall, label: wall ? "There's a wall in the way." : `${Math.round(met.feet)} feet${hit ? `, hits ${hit}` : met.blocked ? ", then someone is in the way" : ""}`, polygons: [outline(met.end, f.shape)], path: plan.steps.filter((s) => s.feet <= met.feet) };
+            }, p?.must ? "Click to move the vehicle." : "Click where the vehicle goes.");
+            if (point) await send("place", point);
+        } finally { await this.maximize(); }
+    }
+    _onClose(options) { super._onClose(options); open.delete(this.uuid); }
+}
+function hitsWall(scene, plan, feet) {
+    const px = (s) => ({ x: toPixels(scene, s.x), y: toPixels(scene, s.y) }), path = plan.steps.filter((s) => s.feet <= feet);
+    return path.some((s, i) => i && CONFIG.Canvas.polygonBackends.move.testCollision(px(path[i - 1]), px(s), { type: "move", mode: "any" }));
+}
+export function openVehicle(uuid) {
+    const token = tokenOf(uuid);
+    if (!token || !mayDrive(token, game.user)) { ui.notifications.warn("Select a vehicle on the map, one your character is aboard."); return null; }
+    if (!open.has(uuid)) open.set(uuid, new VehicleWindow(uuid));
+    const app = open.get(uuid); app.render({ force: true }); return app;
+}
+export function startVehicles() {
+    Hooks.on("renderTokenHUD", (hud, element) => hudButton(hud, element, (t) => tokenOf(t.uuid) && mayDrive(t, game.user), "fa-solid fa-ship-wheel", "Drive this vehicle", openVehicle));
+    Hooks.on("createChatMessage", (m) => { onRoll(m).catch((e) => console.error(MODULE_ID, e)); });
+    const redraw = (doc) => { for (const [uuid, app] of open) { const t = tokenOf(uuid); if (!t) app.close(); else if (doc === t || doc === t.actor || doc?.parent === t.parent) app.render(); } };
+    Hooks.on("updateToken", (doc, changes) => { if (changes.flags?.[MODULE_ID] || "name" in changes) redraw(doc); }); Hooks.on("deleteToken", redraw); Hooks.on("updateActor", redraw);
+    // In combat the rounds keep themselves: the pilot's turn starts a new one, and ending it without a move lets the vehicle go.
+    Hooks.on("combatTurnChange", (combat, prior, current) => {
+        if (!isActiveGM() || !combat.scene && !canvas.scene) return;
+        const turn = async (id, starts) => {
+            const seat = combat.combatants.get(id), scene = seat?.token?.parent; if (!scene) return;
+            for (const t of scene.tokens) if (t.actor?.type === "vehicle" && t.getFlag(MODULE_ID, FLAG) && held(t).state.pilot === seat.tokenId) await attemptText(() => queued(t.uuid, async () => { const h = held(t); if (h.pending) { if (starts) ui.notifications.warn(`${t.name} still has a move to finish.`); return; } await (starts ? save(t, { ...h, state: R.nextRound(h.state) }) : runaway(t, h)); }));
+        };
+        (async () => { if (prior.combatantId) await turn(prior.combatantId, false); if (current.combatantId) await turn(current.combatantId, true); })().catch((e) => console.error(MODULE_ID, e));
+    });
+}

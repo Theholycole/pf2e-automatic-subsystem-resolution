@@ -21,11 +21,11 @@ export function statLabel(stat) {
     return game.i18n.localize(key);
 }
 // tag: the parts after the module's name. PF2e keeps roll options in the message and through a reroll.
-export async function rollTagged(actor, { stat, dc = null, secret = false, private: gmOnly = false, title = "", label = "", tag, event = null, skipDialog }) {
+export async function rollTagged(actor, { stat, dc = null, secret = false, private: gmOnly = false, title = "", label = "", tag, event = null, skipDialog, modifiers = [] }) {
     const statistic = statisticFor(actor, stat);
     if (!statistic) { ui.notifications.warn(`${actor.name} can't roll ${statLabel(stat)}.`); return null; }
     return statistic.roll({
-        ...(event ? { event } : {}), ...(skipDialog == null ? {} : { skipDialog }), dc,
+        ...(event ? { event } : {}), ...(skipDialog == null ? {} : { skipDialog }), ...(modifiers.length ? { modifiers } : {}), dc,
         label: [title, label || statLabel(stat)].filter(Boolean).map((t) => foundry.utils.escapeHTML(t)).join(": "),
         extraRollOptions: [`${TAG}:${tag.join(":")}`], ...(secret ? { rollMode: "blindroll", messageMode: "blind", secret: true, traits: ["secret"] } : gmOnly ? { rollMode: "gmroll", messageMode: "gm" } : {})
     });

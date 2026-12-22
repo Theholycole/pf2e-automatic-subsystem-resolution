@@ -4,7 +4,7 @@ import { readLog } from "../engine/log.js";
 import { Refused } from "../engine/commands.js";
 import { replay as journey } from "../journey/replay.js";
 import { publicView as journeyView } from "../journey/view.js";
-import { replay as downtime } from "../downtime/replay.js";
+import { replay as downtime, settlement } from "../downtime/replay.js";
 import { publicView as downtimeView } from "../downtime/view.js";
 import { replay as duel } from "../duel/replay.js";
 import { duelView } from "../duel/rules.js";
@@ -14,7 +14,7 @@ import { replay as campaign, publicView as campaignView } from "../campaign/repl
 const partyOf = (setup) => setup.party.map((m) => m.id);
 export const KINDS = {
     journey: { label: "Journey", replay: journey, members: partyOf, view: (s, r) => journeyView(s, r) },
-    downtime: { label: "Downtime", replay: downtime, members: partyOf, seen: (ids, owned) => ids.filter((id) => owned.includes(id)), view: (s, r, owned) => downtimeView(s, owned) },
+    downtime: { label: "Downtime", replay: downtime, members: partyOf, stamp: (s, e) => (e.type === "settle" ? { confirmed: settlement(s, e) } : {}), seen: (ids, owned) => ids.filter((id) => owned.includes(id)), view: (s, r, owned) => downtimeView(s, owned) },
     duel: { label: "Duel", replay: duel, stamp: (s) => ({ round: s.round }), members: (setup) => setup.duelists, view: (s, r, owned) => duelView(s, s.duelists.find((d) => owned.includes(d)) ?? null) },
     campaign: { label: "Campaign", replay: campaign, members: () => [], view: (s) => campaignView(s) }
 };
@@ -31,7 +31,7 @@ export function newRecord({ kind, title, setup }) {
 const skipped = (before, after) => { const old = new Set(before.ignored.map((x) => x.id)); return after.ignored.filter((x) => !old.has(x.id)); };
 // Adds one event, or refuses it with the rules' own sentence. The record never holds an event that did nothing when it was made.
 export function addEvent(record, added) {
-    const event = { ...kindOf(record.kind).stamp?.(stateOf(record)), ...added };
+    const event = { ...guard(() => kindOf(record.kind).stamp?.(stateOf(record), added)), ...added };
     const next = { ...record, events: [...record.events, event] };
     if (event.type === "void") { if (!readLog(record.events).live.some((e) => e.id === event.target)) throw new Refused("That entry is gone."); return next; }
     const refused = guard(() => skipped(stateOf(record), stateOf(next))).find((x) => x.id === event.id);

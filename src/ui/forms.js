@@ -1,5 +1,5 @@
 // The short forms behind the buttons of a journey, downtime, duel or campaign. Each has a reader that turns its fields into an event or a setup.
-import { area, btn, check, dcFields, esc, fields, input, int, pick, readDC, readStat, row, shown, statFields, whole, words } from "./editors.js";
+import { STATS, area, btn, check, dcFields, esc, fields, input, int, pick, readDC, readStat, row, shown, statFields, whole, words } from "./editors.js";
 import { DIFFICULTY, TERRAIN } from "../journey/rules.js";
 import { ENDS, KINDS as DUELS, TRADITIONS } from "../duel/rules.js";
 
@@ -45,14 +45,16 @@ export function projectForm({ data, roster, statLabel = words, values: v = {}, e
         craft ? fields(whole("itemLevel", "Item level", g("itemLevel")), ranks, gold("price", "Full price, in gp", v.price != null ? cp(v.price) : t.priceCp), gold("supplied", "Materials paid now, in gp", v.supplied != null ? cp(v.supplied) : t.suppliedCp)) + row(check("formula", "Has the formula", v.formula ?? t.formula)) : "",
         income ? fields(whole("taskLevel", "Task level", g("taskLevel")), ranks) : "",
         income ? fields(statFields("dc", stat ?? "crafting", statLabel)) : "",
-        kind === "rest" ? "" : `<details${dc ? " open" : ""}><summary>${guided ? "Ask for a check" : "Your own DC"}</summary>${fields(pick("dc.own", "DC", dc ? "own" : "none", [["none", guided ? "No check" : "The usual DC"], ["own", "Set below"]]), guided ? statFields("dc", stat ?? "society", statLabel) : "", dcFields("dc", dc ?? { type: "level" }))}</details>`,
+        kind === "rest" ? "" : `<details${dc ? " open" : ""}><summary>${guided ? "Ask for a check" : "Your own DC"}</summary>${fields(pick("dc.own", "DC", dc ? "own" : "none", [["none", guided ? "No check" : "The usual DC"], ["own", "Set below"]]), dcFields("dc", dc ?? { type: "level" }))}</details>`,
+        guided ? fields(pick("dc.stat", "Statistic", stat?.startsWith("lore:") ? "lore" : stat ?? "", [["", "None"], ...STATS.map((x) => [x, statLabel(x)]), ["lore", "Lore"]]), input("dc.lore", "Lore subject", stat?.startsWith("lore:") ? stat.slice(5) : "")) : "",
         guided ? row(check("secret", "Secret check", v.secret ?? t.secret)) : "",
         fields(area("read", "Players see", g("read")), area("gm", "GM notes", g("gm"))));
 }
 export function readProject(f, data, id) {
     const kind = data.kind, income = kind === "earn-income", craft = kind === "craft", guided = !income && !craft && kind !== "rest";
     const dc = f["dc.own"] === "own" ? readDC(f, "dc") : null;
-    const skill = readStat(f, "dc"), rolls = income || (guided && (dc || data.terms?.skill));
+    const skill = readStat(f, "dc"), rolls = income || (guided && !!skill);
+    if (guided && dc && !skill) throw new RangeError("Choose the statistic for the check.");
     if (rolls && !skill.replace(/^lore:/, "").trim()) throw new RangeError("Name the Lore.");
     const terms = craft ? { rank: f.rank, itemLevel: int(f.itemLevel) ?? 0, priceCp: cp(f.price), suppliedCp: cp(f.supplied), formula: !!f.formula } : income ? { taskLevel: int(f.taskLevel) ?? 0, rank: f.rank, skill } : guided ? { ...(rolls ? { skill } : {}), ...(f.secret ? { secret: true } : {}) } : {};
     return { id, actor: f.actor, kind, title: text(f.title) || WORK[kind], ...(craft || kind === "rest" ? {} : { days: int(f.days) }), read: text(f.read), gm: text(f.gm), terms: dc ? { ...terms, dc } : terms };

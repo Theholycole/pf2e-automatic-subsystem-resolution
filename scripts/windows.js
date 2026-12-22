@@ -121,3 +121,11 @@ export function startWindows() {
         if (id) { if (views.has(id)) known.add(id); else known.delete(id); }
     });
 }
+// A button beside a token's own controls.
+export function hudButton(hud, element, wanted, icon, label, open) {
+    const token = hud.document ?? hud.object?.document, root = element instanceof HTMLElement ? element : element[0];
+    if (!token || !wanted(token)) return;
+    const button = document.createElement("button"); button.type = "button"; button.className = "control-icon"; button.dataset.tooltip = label; button.setAttribute("aria-label", label);
+    const image = document.createElement("i"); image.className = icon; image.inert = true; button.append(image);
+    button.addEventListener("click", (event) => { event.preventDefault(); open(token.uuid); }); (root.querySelector(".col.left") ?? root).append(button);
+}
