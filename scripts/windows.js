@@ -114,10 +114,10 @@ export function openScene(id) {
 export function startWindows() {
     Hooks.on(`${MODULE_ID}.changed`, () => { if (listWindow?.rendered) listWindow.render(); });
     const known = new Set(views.keys());
-    Hooks.on(`${MODULE_ID}.changed`, (id) => {
+    Hooks.on(`${MODULE_ID}.changed`, (id, quiet) => {
         for (const [scene, app] of open) if (!id || scene === id) { if (game.user.isGM ? readScene(scene) : views.has(scene)) app.render(); else app.close(); }
         // A scene that has just gone live opens for the players in it.
-        if (!game.user.isGM && id && views.has(id) && !known.has(id) && views.get(id).status === "running" && views.get(id).party.some((a) => game.actors.get(a)?.isOwner)) openScene(id);
+        if (!quiet && !game.user.isGM && id && views.has(id) && !known.has(id) && views.get(id).status === "running" && views.get(id).party.some((a) => game.actors.get(a)?.isOwner)) openScene(id);
         if (id) { if (views.has(id)) known.add(id); else known.delete(id); }
     });
 }

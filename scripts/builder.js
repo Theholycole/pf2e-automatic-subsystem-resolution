@@ -17,6 +17,8 @@ const { DialogV2 } = foundry.applications.api;
 const members = () => (game.actors.party?.members ?? []).filter((a) => a?.isOfType?.("character"));
 // Everyone a scene could hold: the party, and any other character a player owns.
 const roster = () => { const list = new Map(members().map((a) => [a.id, a])); for (const a of game.actors) if (a.type === "character" && a.hasPlayerOwner) list.set(a.id, a); return [...list.values()].map((a) => ({ id: a.id, name: a.name, level: a.level })); };
+// The party, or in a world that hasn't filled one in, every character a player owns.
+const group = () => { const own = members(); return own.length ? own : roster().map((x) => game.actors.get(x.id)); };
 const partyLevel = (list) => (list.length ? Math.max(1, Math.round(list.reduce((n, a) => n + a.level, 0) / list.length)) : 1);
 const sure = (title, text) => DialogV2.confirm({ window: { title }, content: `<p>${foundry.utils.escapeHTML(text)}</p>` });
 const started = (record) => record.live || record.events.length > 0;
@@ -24,7 +26,7 @@ const started = (record) => record.live || record.events.length > 0;
 class BuilderWindow extends SubsystemWindow {
     constructor(sceneId = null) {
         super(sceneId ?? `build-${foundry.utils.randomID(6)}`);
-        const record = sceneId ? readScene(sceneId) : null, own = members();
+        const record = sceneId ? readScene(sceneId) : null, own = group();
         const party = own.map((a) => a.id);
         this.saved = sceneId; this.setup = record?.setup ?? null; this.notes = []; this.edited = !!record; this.view = { name: "main" };
         this.choices = record ? { ...record.setup.builder, title: record.setup.builder?.customTitle ?? "", party: record.setup.party, level: record.setup.level } : { party, partySize: party.length || 4, level: partyLevel(own), title: "" };
@@ -143,11 +145,11 @@ class CheckWindow extends SubsystemWindow {
     absorb(d) { this.values = d; }
     // The party, plus whatever tokens are selected. A selected token stands for itself, so copies of one creature roll apart.
     get people() {
-        const list = new Map(members().map((a) => [a.uuid, { id: a.uuid, name: a.name, on: true }]));
+        const list = new Map(group().map((a) => [a.uuid, { id: a.uuid, name: a.name, on: true }]));
         for (const t of canvas.tokens?.controlled ?? []) if (t.actor && !list.has(t.actor.uuid) && t.actor.type !== "party") list.set(t.actor.uuid, { id: t.document.uuid, name: t.document.name, on: true });
         return [...list.values()];
     }
-    html() { return checkForm({ people: this.people, level: partyLevel(members()), stats: this.stats, errors: this.errors, values: this.values, statLabel }); }
+    html() { return checkForm({ people: this.people, level: partyLevel(group()), stats: this.stats, errors: this.errors, values: this.values, statLabel }); }
     async act(name, d) {
         this.values = d; this.errors = [];
         if (name === "moreStats") this.stats += 1;

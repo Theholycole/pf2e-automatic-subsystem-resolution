@@ -140,3 +140,10 @@
 .pf2e-ss.ss-campaign input[type=number] { max-width: 10em; }
 .pf2e-ss.ss-campaign .ss-approach > summary .ss-badge { margin-right: .4em; }
 .pf2e-ss.ss-campaign article.ss-approach > strong { margin-right: .5em; }
+
+/* Foundry draws its own checkbox, so ours keeps none of the text field's box. */
+.pf2e-ss input[type=checkbox] { width: 1.25rem; height: 1.25rem; min-width: 1.25rem; min-height: 0; flex: 0 0 1.25rem; margin: 0; padding: 0; border: 0; background: none; }
+.pf2e-subsystem .window-content > .pf2e-ss { flex: 1 0 auto; box-sizing: border-box; }
+.pf2e-ss .ss-choices button { justify-items: start; justify-content: start; height: auto; }
+.pf2e-ss h4 { font-family: inherit; }
+.pf2e-ss > [data-form]:first-child { margin-top: 0; }

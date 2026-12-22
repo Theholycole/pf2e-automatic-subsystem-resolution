@@ -9,7 +9,7 @@ import { readRoll, rollTagged } from "./rolls.js";
 export const views = new Map();
 const asks = new Map(), queues = new Map();
 const byOf = (user) => ({ gm: user.isGM, owns: (id) => !!game.actors.get(id)?.testUserPermission(user, "OWNER") });
-const changed = (id) => Hooks.callAll(`${MODULE_ID}.changed`, id);
+const changed = (id, quiet = false) => Hooks.callAll(`${MODULE_ID}.changed`, id, quiet);
 const send = (data, recipients) => { if (recipients.length) game.socket.emit(SOCKET, data, { recipients }); };
 
 // One change at a time for each scene, so two quick clicks can't overwrite each other.
@@ -68,7 +68,9 @@ async function onSocket(data, senderId) {
         if (data.refused) held.reject(new Refused(data.refused)); else held.resolve(data.value);
     } else if (data?.kind === "views" && from.isGM && !game.user.isGM) {
         if (data.all) views.clear();
-        for (const v of data.list) { if (v.gone) views.delete(v.id); else views.set(v.id, v); changed(v.id); }
+        // On joining, only the newest running scene opens by itself. The list has the rest.
+        const newest = data.all ? data.list.findLast((v) => v.status === "running") : null;
+        for (const v of data.list) { if (v.gone) views.delete(v.id); else views.set(v.id, v); changed(v.id, data.all && v !== newest); }
         if (data.all) changed(null);
     }
 }
