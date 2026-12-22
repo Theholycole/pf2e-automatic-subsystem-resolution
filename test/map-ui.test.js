@@ -17,7 +17,8 @@ test("every siege weapon draws in every state, with real damage types", () => {
     assert.match(shotCard({ name: "F", shot: { damage: "8d6", area: "60-foot line" }, type: "fire", dc: 23, hits: [{ name: "Orc" }], persistent: "1d6 fire" }), /@Damage\[1d6\[persistent,fire\]\]/);
 });
 test("the vehicle window keeps DCs and settings to the GM", () => {
-    const v = { name: "Barge", state: { ...newState(), aboard: ["a"], pilot: "a" }, pending: null, broken: false, speeds: [{ type: "land", feet: 40 }], speed: 40, pilot: "a", aboard: [{ id: "a", name: "Yara" }], checks: [{ stat: "nature", label: "Nature", dc: 24 }], front: "up", terrain: "normal", adjust: "standard", penalty: 0 };
+    const v = { name: "Barge", state: { ...newState(), aboard: ["a"], pilot: "a" }, pending: null, broken: false, speeds: [{ type: "land", feet: 40 }], speed: 40, pilot: "a", aboard: [{ id: "a", name: "Yara" }], checks: [{ stat: "nature", label: "Nature", dc: 24 }], front: "up", terrain: "normal", adjust: "standard", penalty: 0, drives: true };
+    assert.doesNotMatch(vehicle({ ...v, gm: false, drives: false }), /data-do="(drive|stop|endTurn|round)"/); assert.match(vehicle({ ...v, gm: false, drives: false }), /data-do="control"/);
     assert.match(vehicle({ ...v, gm: true }), /DC 24/); const mine = vehicle({ ...v, gm: false }); assert.doesNotMatch(mine, /24|Settings/); assert.match(mine, /data-kind="runOver"/);
     assert.match(vehicle({ ...v, gm: false, pending: { feet: 40, must: true, gmOnly: true, why: "Lost" } }), /Waiting for the GM/); assert.match(vehicle({ ...v, gm: true, pending: { feet: 20, ram: "o", ramName: "Ogre" } }), /data-do="ramOn"/);
 });

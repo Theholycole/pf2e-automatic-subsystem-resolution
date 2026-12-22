@@ -46,4 +46,4 @@ export function boxOf(token) {
 }
 export const middle = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 // Name a player may see for a token.
-export const shownName = (t) => (t.actor?.hasPlayerOwner || t.playersCanSeeName ? t.name : "Someone");
+export const shownName = (t) => (!t.hidden && (t.actor?.hasPlayerOwner || t.playersCanSeeName) ? t.name : "Someone");

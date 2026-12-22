@@ -280,8 +280,12 @@ Commands through `ask`: the GM's `recordCreate { kind, title, setup }`, `recordE
 
 Vehicles and siege weapons keep their state in a flag on their own token (`vehicle`, `siege`), so each map has its own. Geometry is pure code in feet (`src/vehicles/map.js`, `src/siege/map.js`); `scripts/mappick.js` turns it into pixels and shows the preview.
 
-- A player's client only asks. The active GM's client checks who is asking, plans the move again from the token's real position, and moves everything. The last step of a move and what the vehicle did are saved in one update.
+- A player's client only asks. The active GM's client checks who is asking, plans the move again from the token's real position, and moves everything. What the vehicle did is saved and read back before anything moves, so one check never moves it twice.
 - A piloting check leaves a pending move: how far, whether it can turn, and whether it must go. Reckless failures and runaways are placed by the GM.
-- Anyone aboard, and a siege weapon marked as aboard, keeps their place on the deck.
+- Anyone aboard, and a siege weapon marked as aboard, keeps their place on the deck. A weapon's aim moves and turns with it, and its minimum distance is checked again when it launches.
 - In combat, `pf2e.startTurn` and `pf2e.endTurn` for the pilot start a new round or let the vehicle run on. `combatTurnChange` isn't used: in PF2e it reports the new turn as the previous one.
-- Chat cards name only what players can see, and leave hidden tokens out.
+- Chat cards name only what players can see. Hidden targets, and anything a hidden vehicle or weapon does, are whispered to the GM.
+- Every save raises `rev`. A roll carries the `rev` it was asked for and is refused if anything has happened since. `took` holds the state before the last roll, for a reroll.
+- During an encounter `at` holds the fight and round last started, so a new pilot or an earlier turn can't start the same round twice. A turn that starts while a move is waiting is held in `owed`. Only the GM can start a round by hand.
+- Only crew next to a weapon and able to act can work it or be moved with it. Players seat only their own characters.
+- Walls, closed doors and the map's edges stop a vehicle on its own level. The GM can turn that off for one vehicle.

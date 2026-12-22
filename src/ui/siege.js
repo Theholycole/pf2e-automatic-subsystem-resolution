@@ -29,8 +29,8 @@ export function siege(v) {
             if (w.speed) parts.push(panel("Move it", line(`The whole crew pulls together, up to ${Math.min(w.speed, v.atMost ?? Infinity)} feet. Its aim moves along.`) + row(btn("move", "Move it (two actions)"))));
         } else parts.push(panel("Ram", form(grid(crew("Who leads", "ram"), select("map", "Multiple attack penalty", "0", [["0", "First attack"], ["-5", "Second attack"], ["-10", "Third attack"]], "ram")) + row(btn("ram", `Ram ${cost(w.ram.actions)}`, {}, true)) + line("The rest of the crew Ready to move with the leader. Target what you're ramming first to roll against its AC."))));
     }
-    const people = panel("Crew", line(v.crew.map((c) => c.name).join(", ") || "Nobody yet.") + row(btn("crew", "Everyone next to it"), v.crew.length ? btn("nobody", "Nobody") : ""));
-    const time = row(btn("round", "New round"), v.gm && w.powder ? btn("clean", "Clean it (an hour)") : "", v.gm ? btn("day", "New day") : "");
+    const people = panel("Crew", line(v.crew.map((c) => c.name).join(", ") || "Nobody yet.") + row(btn("crew", v.gm ? "Everyone next to it" : "Join the crew"), v.crew.length ? btn("nobody", v.gm ? "Nobody" : "Leave the crew") : ""));
+    const time = row(v.rounds ? btn("round", "New round") : "", v.gm && w.powder ? btn("clean", "Clean it (an hour)") : "", v.gm ? btn("day", "New day") : "");
     const gm = v.gm ? `<details class="ss-panel"><summary>Settings</summary>${row(btn("assembled", "Assembled today"), btn("reset", "Start over"), btn("remove", "Stop treating it as a siege weapon"))}</details>` : "";
     return root("siege", title("Siege weapon", v.name === w.label ? w.label : `${v.name} · ${w.label}`) + status + parts.join("") + people + time + gm, "");
 }

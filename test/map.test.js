@@ -11,7 +11,7 @@ test("a turn follows the road there and stops when its Speed runs out", () => {
 });
 test("a reckless move keeps its heading, a failed one goes the whole way and may drift", () => {
     const fast = planMove(up, { x: 30, y: -30 }, { feet: 80, turn: false }, cart); near(fast.end.x, 0); near(fast.end.y, -30);
-    const lost = planMove(up, { x: 100, y: -1 }, { feet: 40, must: true, drift: 45 }, cart); near(lost.end.heading, 45); near(lost.feet, 40); near(planMove(up, { x: 0, y: 50 }, { feet: 80 }, cart).feet, 0);
+    const lost = planMove(up, { x: 100, y: -1 }, { feet: 40, must: true, drift: 45 }, cart); near(lost.end.heading, 45); near(lost.feet, 40); assert.match(planMove(up, { x: 0, y: 50 }, { feet: 80 }, cart).why, /only go forward/);
 });
 test("it runs over the small, stops against the big and can't Drive through anyone", () => {
     const go = planMove(up, { x: 0, y: -60 }, { feet: 60 }, cart), rat = { id: "r", size: "sm", x: 0, y: -25, w: 5, h: 5 }, ogre = { id: "o", size: "lg", x: -5, y: -50, w: 10, h: 10 };
@@ -32,4 +32,18 @@ test("bursts, lines and cones reach the right squares", () => {
     assert.equal(count({ shape: "burst", feet: 10 }, aim), 12); assert.equal(count({ shape: "burst", feet: 20 }, aim), 44);
     assert.equal(hits({ shape: "line", feet: 60 }, box, { turn: 90 }, at(40, 5)), true); assert.equal(hits({ shape: "line", feet: 60 }, box, { turn: 90 }, at(40, 15)), false); assert.equal(hits({ shape: "line", feet: 60 }, box, { turn: 90 }, at(-20, 5)), false); assert.equal(hits({ shape: "line", feet: 60 }, box, { turn: 90 }, at(75, 5)), false);
     assert.equal(hits({ shape: "cone", feet: 30 }, box, { turn: 0 }, at(0, -20)), true); assert.equal(hits({ shape: "cone", feet: 30 }, box, { turn: 0 }, at(0, 20)), false); assert.equal(hits({ shape: "cone", feet: 30 }, box, { turn: 0 }, at(40, -5)), false);
+});
+test("a click on the vehicle itself isn't a move", () => {
+    const pose = { x: 0, y: 0, heading: 0 }, shape = { long: 10, wide: 5 };
+    assert.equal(planMove(pose, { x: 1, y: 1 }, { feet: 40, turn: true }, shape).ok, false); assert.equal(planMove(pose, { x: 0, y: 30 }, { feet: 40, turn: false }, shape).ok, false); assert.equal(planMove(pose, { x: 1, y: 1 }, { feet: 40, must: true }, shape).ok, true);
+});
+test("cones and lines cover the squares Player Core shows", () => {
+    const box = { x: 0, y: 0, w: 15, h: 15 }, count = (shape, feet, turn) => { let n = 0; for (let x = -80; x < 95; x += 5) for (let y = -80; y < 95; y += 5) if (hits({ shape, feet }, box, { turn }, { x, y, w: 5, h: 5 })) n++; return n; };
+    for (const turn of [0, 90, 180, 270]) { assert.equal(count("line", 60, turn), 12); assert.equal(count("cone", 30, turn), 28); }
+    for (const turn of [45, 135, 225, 315]) { assert.equal(count("line", 60, turn), 8); assert.equal(count("cone", 30, turn), 24); }
+});
+test("walls stop a vehicle, but not one it already touches", () => {
+    const pose = { x: 0, y: 0, heading: 0 }, shape = { long: 10, wide: 5 }, plan = planMove(pose, { x: 0, y: -40 }, { feet: 40, turn: false }, shape), wall = (y) => ({ x1: -50, y1: y, x2: 50, y2: y });
+    const m = meet(plan, shape, "lg", [], { walls: [wall(-20)] }); assert.equal(m.blocked, "wall"); assert.ok(m.feet >= 12.5 && m.feet <= 15, m.feet); assert.equal(meet(plan, shape, "lg", [], { walls: [wall(0)] }).blocked, null);
+    assert.equal(meet(plan, shape, "lg", [], { walls: [{ x1: 0, y1: -20.2, x2: 0.3, y2: -20.2 }] }).blocked, "wall");
 });

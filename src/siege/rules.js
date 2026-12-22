@@ -32,13 +32,13 @@ export function aim(w, s, { to, distance = 0, moved = 0, feet = null }) {
     if (distance < w.aim.minimum) refuse(`It can't be aimed closer than ${w.aim.minimum} feet.`);
     return { ...s, aim: to };
 }
-// classDC is optional: a trained launcher can still use the weapon's own DC. Range -2 for each increment past the first, up to six; the launcher's multiple attack penalty and a moving vehicle's penalty count too.
+// classDC is optional: a trained launcher can still use the weapon's own DC, so the higher one counts. Range -2 for each increment past the first, up to six; the launcher's multiple attack penalty and a moving vehicle's penalty count too.
 export function launchDC(w, { classDC = null, trained = false, distance = 0, map = 0, vehicle = 0 } = {}) {
     if (!w.launch) refuse("This weapon is used to Ram, not Launched.");
     feetOf(distance, "The distance");
     const inc = w.launch.range ? Math.max(1, Math.ceil(distance / w.launch.range)) : 1;
     if (inc > 6) refuse("That's past the weapon's sixth range increment.");
-    return (trained && classDC != null ? classDC : w.launch.dc) - (inc - 1) * 2 + Math.min(0, map) + Math.min(0, vehicle);
+    return (trained && classDC != null ? Math.max(classDC, w.launch.dc) : w.launch.dc) - (inc - 1) * 2 + Math.min(0, map) + Math.min(0, vehicle);
 }
 // What a launch does with what's loaded. The hwacha's area and damage grow with extra arrows.
 export const payload = (w, s) => ({ ...w.launch, ...Object.assign({}, ...(w.more ?? []).filter((m) => s.loads >= m.at).map(({ at, ...rest }) => rest)) });

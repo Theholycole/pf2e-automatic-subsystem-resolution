@@ -24,10 +24,13 @@ const cells = (b) => { const out = []; for (let x = b.x; x < b.x + b.w - EPS; x 
 export function hits({ shape, feet }, box, aim, body) {
     if (shape === "single") return aim.x > body.x - EPS && aim.x < body.x + body.w + EPS && aim.y > body.y - EPS && aim.y < body.y + body.h + EPS;
     if (shape === "burst") return cells(body).some((c) => gridFeet(Math.max(Math.abs(c.x - aim.x), Math.abs(c.x + SQUARE - aim.x)), Math.max(Math.abs(c.y - aim.y), Math.abs(c.y + SQUARE - aim.y))) <= feet);
-    const a = aim.turn * Math.PI / 180, f = { x: Math.sin(a), y: -Math.cos(a) }, half = Math.max(box.w, box.h) / 2, cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    // Player Core 429. Cones and lines start at a corner on the weapon's edge, and i and k count squares away from it.
+    const a = aim.turn * Math.PI / 180, dx = Math.round(Math.sin(a)), dy = -Math.round(Math.cos(a)), half = (n) => Math.floor(n / SQUARE / 2) * SQUARE, side = (d, from, size) => from + (d > 0 ? size : d < 0 ? 0 : half(size));
+    const ox = side(dx, box.x, box.w), oy = side(dy, box.y, box.h), count = (n) => Math.ceil(n / SQUARE);
     return cells(body).some((c) => {
-        const dx = c.x + SQUARE / 2 - cx, dy = c.y + SQUARE / 2 - cy, ahead = dx * f.x + dy * f.y, side = Math.abs(dx * -f.y + dy * f.x);
-        if (reach(box, { x: c.x + SQUARE / 2, y: c.y + SQUARE / 2 }) > feet || ahead < half * 0.99) return false;
-        return shape === "line" ? side <= SQUARE / 2 + 0.1 + (aim.turn % 90 ? 1.1 : 0) : side <= ahead - half + SQUARE / 2 + 0.1;
+        const x = c.x + SQUARE / 2 - ox, y = c.y + SQUARE / 2 - oy, across = dx ? y : x, i = dx && dy ? count(x * dx) : count(Math.abs(across)), k = dx && dy ? count(y * dy) : count(x * dx + y * dy);
+        if (i < 1 || k < 1 || gridFeet(i * SQUARE, k * SQUARE) > feet && shape === "cone") return false;
+        if (shape === "cone") return !!(dx && dy) || i <= k;
+        return dx && dy ? i === k && gridFeet(i * SQUARE, k * SQUARE) <= feet : i === 1 && across > 0 && k * SQUARE <= feet;
     });
 }

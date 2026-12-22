@@ -4,6 +4,13 @@ import { Refused } from "../src/engine/commands.js";
 const UNSAVED = "Foundry didn't save that change. Try again.";
 // As it comes back from the database: no undefined values, and the id lives on the entry.
 const plain = (record) => { const held = JSON.parse(JSON.stringify(record ?? null)); if (held) delete held.id; return held; };
+// A token's own flag, checked the same way.
+export async function saveFlag(token, flag, data) {
+    let failed = null;
+    try { await token.update({ flags: { [MODULE_ID]: { [flag]: foundry.data.operators.ForcedReplacement.create(data) } } }); } catch (error) { failed = error; }
+    if (JSON.stringify(token.getFlag(MODULE_ID, flag)) !== JSON.stringify(data)) throw failed ?? new Refused(UNSAVED);
+    if (failed) console.error(MODULE_ID, failed);
+}
 const FOLDER = "Subsystem scenes";
 const titleOf = (record) => record.title || record.setup.title;
 
