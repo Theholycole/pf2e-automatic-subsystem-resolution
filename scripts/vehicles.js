@@ -42,7 +42,7 @@ const settled = (h) => { if (h.pending) throw new Refused("Finish its move first
 const COMMANDS = {
     settings(token, { h }, a, user) { gmOnly(user); return save(token, { ...h, feet: Math.max(0, Number(a.feet) || 0), speedAt: Number(a.speedAt) || 0, terrain: Object.hasOwn(R.TERRAIN, a.terrain) ? a.terrain : "normal", adjust: a.adjust || "standard", front: Object.hasOwn(FRONTS, a.front) ? a.front : "up", sluggish: a.sluggish === "yes" }); },
     reset(token, { h }, a, user) { gmOnly(user); return save(token, { ...h, state: { ...R.newState(), aboard: h.state.aboard }, pending: null }); },
-    board(token, { h, pose, shape }) { const on = token.parent.tokens.filter((t) => t.id !== token.id && t.actor?.isOfType?.("creature") && covers(pose, shape, (() => { const m = middle(boxOf(t)); return { x: m.x - 0.5, y: m.y - 0.5, w: 1, h: 1 }; })())).map((t) => t.id); return save(token, { ...h, state: { ...h.state, aboard: on, pilot: on.includes(h.state.pilot) ? h.state.pilot : null } }); },
+    board(token, { h, pose, shape }) { const on = token.parent.tokens.filter((t) => t.id !== token.id && (t.actor?.isOfType?.("creature") || t.getFlag(MODULE_ID, "siege")) && covers(pose, shape, (() => { const m = middle(boxOf(t)); return { x: m.x - 0.5, y: m.y - 0.5, w: 1, h: 1 }; })())).map((t) => t.id); return save(token, { ...h, state: { ...h.state, aboard: on, pilot: on.includes(h.state.pilot) ? h.state.pilot : null } }); },
     unboard(token, { h }) { return save(token, { ...h, state: { ...h.state, aboard: [], pilot: null } }); },
     pilot(token, { h }, a, user) { gmOnly(user); if (!h.state.aboard.includes(a.who)) throw new Refused("Choose someone aboard."); return save(token, { ...h, state: { ...h.state, pilot: a.who } }); },
     stop(token, { h }) { settled(h); if (!R.canStop(h.state)) throw new Refused("It isn't in motion, or nobody has control."); return save(token, { ...h, state: R.stop(h.state) }); },
@@ -56,8 +56,7 @@ const COMMANDS = {
         const plan = planFor(token, f, { x, y });
         if (!plan.ok) throw new Refused(plan.why);
         const { met } = plan;
-        await move(token, f, plan, met);
-        await finish(token, f.h, p, met);
+        await move(token, f, plan, met, finished(token, f.h, p, met));
         const all = [...met.over.map((id) => ({ id, how: "over" })), ...(met.ram ? [{ id: met.ram, how: "ram" }] : [])].map((b) => { const t = token.parent.tokens.get(b.id); return { ...b, name: shownName(t), uuid: t.uuid }; });
         if (all.length) await ChatMessage.create({ content: collisionCard({ name: token.name, bodies: all, dc: f.collision.dc, formula: f.collision.formula }), speaker: { alias: token.name } });
     },
@@ -69,23 +68,25 @@ const COMMANDS = {
 };
 // The move is over: what the vehicle did this round.
 const done = (h, p) => ({ ...h, pending: null, state: p.kind === "runaway" ? R.afterRunaway(h.state, p.gone) : R.afterDrive(h.state, p.kind, { controlled: p.controlled }, p.gone) });
-async function finish(token, h, p, met) {
+function finished(token, h, p, met) {
     const gone = (p.gone ?? 0) + met.feet;
-    if (met.ram && met.left >= 0) return save(token, { ...h, pending: { ...p, gone, feet: met.left, ram: met.ram, ramName: shownName(token.parent.tokens.get(met.ram)) } });
-    return save(token, done(h, { ...p, gone }));
+    // It rams one target, then may go on for whatever is left of its move.
+    if (met.ram) return { ...h, pending: { ...p, gone, feet: p.feet - met.feet, ram: met.ram, ramName: shownName(token.parent.tokens.get(met.ram)) } };
+    return done(h, { ...p, gone });
 }
-async function move(token, f, plan, met) {
+// The last step and what the vehicle did are saved together, so it can never move twice on one check.
+async function move(token, f, plan, met, after) {
     const scene = token.parent, corner = (m, t) => ({ x: Math.round(toPixels(scene, m.x) - t._source.width * scene.grid.size / 2), y: Math.round(toPixels(scene, m.y) - t._source.height * scene.grid.size / 2) });
-    const turned = met.end.heading - f.pose.heading, stops = plan.steps.filter((s) => s.feet > 0 && s.feet < met.feet - 0.01 && Math.round(s.feet / 2.5) % 4 === 0).concat(met.feet > 0 ? [met.end] : []);
+    const stops = plan.steps.filter((s) => s.feet > 0 && s.feet < met.feet - 0.01 && Math.round(s.feet / 2.5) % 4 === 0).concat(met.feet > 0 ? [met.end] : []);
     // The deck carries everyone on it, whatever walls or terrain their own tokens would meet.
     const free = { showRuler: false, constrainOptions: { ignoreWalls: true, ignoreCost: true } };
+    if (!stops.length) return save(token, after);
     for (const s of stops) {
-        const updates = [{ _id: token.id, ...corner(s, token), rotation: norm(s.heading - FRONTS[f.h.front]) }];
+        const updates = [{ _id: token.id, ...corner(s, token), rotation: norm(s.heading - FRONTS[f.h.front]), ...(s === stops.at(-1) ? { flags: { [MODULE_ID]: { [FLAG]: foundry.data.operators.ForcedReplacement.create(after) } } } : {}) }];
         for (const t of aboardOf(token, f.h)) updates.push({ _id: t.id, ...corner(carried(f.pose, s, middle(f.riders.get(t.id))), t), ...(t.lockRotation ? {} : { rotation: norm(f.turns.get(t.id) + s.heading - f.pose.heading) }) });
         await scene.updateEmbeddedDocuments("Token", updates, { movement: Object.fromEntries(updates.map((u) => [u._id, free])), animation: { duration: 220, easing: "linear" }, [MODULE_ID]: { drive: true } });
         await new Promise((r) => setTimeout(r, 200));
     }
-    return turned;
 }
 // A vehicle in motion that nobody drove or stopped gets away from its pilot.
 function runaway(token, h) {
@@ -175,17 +176,19 @@ export function openVehicle(uuid) {
     const app = open.get(uuid); app.render({ force: true }); return app;
 }
 export function startVehicles() {
-    Hooks.on("renderTokenHUD", (hud, element) => hudButton(hud, element, (t) => tokenOf(t.uuid) && mayDrive(t, game.user), "fa-solid fa-ship-wheel", "Drive this vehicle", openVehicle));
+    Hooks.on("renderTokenHUD", (hud, element) => hudButton(hud, element, (t) => tokenOf(t.uuid) && !t.getFlag(MODULE_ID, "siege") && mayDrive(t, game.user), "fa-solid fa-ship-wheel", "Drive this vehicle", openVehicle));
     Hooks.on("createChatMessage", (m) => { onRoll(m).catch((e) => console.error(MODULE_ID, e)); });
     const redraw = (doc) => { for (const [uuid, app] of open) { const t = tokenOf(uuid); if (!t) app.close(); else if (doc === t || doc === t.actor || doc?.parent === t.parent) app.render(); } };
     Hooks.on("updateToken", (doc, changes) => { if (changes.flags?.[MODULE_ID] || "name" in changes) redraw(doc); }); Hooks.on("deleteToken", redraw); Hooks.on("updateActor", redraw);
     // In combat the rounds keep themselves: the pilot's turn starts a new one, and ending it without a move lets the vehicle go.
-    Hooks.on("combatTurnChange", (combat, prior, current) => {
-        if (!isActiveGM() || !combat.scene && !canvas.scene) return;
-        const turn = async (id, starts) => {
-            const seat = combat.combatants.get(id), scene = seat?.token?.parent; if (!scene) return;
-            for (const t of scene.tokens) if (t.actor?.type === "vehicle" && t.getFlag(MODULE_ID, FLAG) && held(t).state.pilot === seat.tokenId) await attemptText(() => queued(t.uuid, async () => { const h = held(t); if (h.pending) { if (starts) ui.notifications.warn(`${t.name} still has a move to finish.`); return; } await (starts ? save(t, { ...h, state: R.nextRound(h.state) }) : runaway(t, h)); }));
-        };
-        (async () => { if (prior.combatantId) await turn(prior.combatantId, false); if (current.combatantId) await turn(current.combatantId, true); })().catch((e) => console.error(MODULE_ID, e));
-    });
+    // PF2e's own hooks, because in PF2e combatTurnChange reports the new turn as the previous one too.
+    const turn = (seat, starts) => {
+        if (!isActiveGM() || !seat.token?.parent) return;
+        for (const t of seat.token.parent.tokens) if (t.actor?.type === "vehicle" && t.getFlag(MODULE_ID, FLAG) && held(t).state.pilot === seat.tokenId) attemptText(() => queued(t.uuid, async () => {
+            const h = held(t);
+            if (h.pending) { if (starts) ui.notifications.warn(`${t.name} still has a move to finish.`); return; }
+            await (starts ? save(t, { ...h, state: R.nextRound(h.state) }) : runaway(t, h));
+        }));
+    };
+    Hooks.on("pf2e.startTurn", (seat) => turn(seat, true)); Hooks.on("pf2e.endTurn", (seat) => turn(seat, false));
 }

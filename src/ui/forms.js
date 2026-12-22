@@ -39,12 +39,12 @@ const RANKS = ["untrained", "trained", "expert", "master", "legendary"];
 export function projectForm({ data, roster, statLabel = words, values: v = {}, error }) {
     const t = data.terms ?? {}, g = pickFrom(v, { actor: data.actor, title: data.title, days: data.days, read: data.read, gm: data.gm, taskLevel: t.taskLevel ?? 0, rank: t.rank ?? "trained", itemLevel: t.itemLevel ?? 0 });
     const kind = data.kind, income = kind === "earn-income", craft = kind === "craft", guided = !income && !craft && kind !== "rest";
-    const dc = v["dc.own"] ? (v["dc.own"] === "none" ? null : readDC(v, "dc")) : t.dc ?? null, stat = v["dc.stat"] ? readStat(v, "dc") : t.skill;
+    const dc = v["dc.own"] ? (v["dc.own"] === "none" ? null : readDC(v, "dc")) : t.dc ?? null, stat = v["dc.stat"] != null ? (v["dc.stat"] ? readStat(v, "dc") : "") : t.skill;
     const ranks = pick("rank", "Proficiency rank", g("rank"), RANKS.slice(1).map((r) => [r, words(r)]));
     return form(error, fields(pick("actor", "Character", g("actor"), roster.map((a) => [a.id, a.name])), input("title", "Title", g("title")), ...(craft || kind === "rest" ? [] : [whole("days", "Days", g("days") || 1, 1)])),
         craft ? fields(whole("itemLevel", "Item level", g("itemLevel")), ranks, gold("price", "Full price, in gp", v.price != null ? cp(v.price) : t.priceCp), gold("supplied", "Materials paid now, in gp", v.supplied != null ? cp(v.supplied) : t.suppliedCp)) + row(check("formula", "Has the formula", v.formula ?? t.formula)) : "",
         income ? fields(whole("taskLevel", "Task level", g("taskLevel")), ranks) : "",
-        income ? fields(statFields("dc", stat ?? "crafting", statLabel)) : "",
+        income ? fields(statFields("dc", stat || "crafting", statLabel)) : "",
         kind === "rest" ? "" : `<details${dc ? " open" : ""}><summary>${guided ? "Ask for a check" : "Your own DC"}</summary>${fields(pick("dc.own", "DC", dc ? "own" : "none", [["none", guided ? "No check" : "The usual DC"], ["own", "Set below"]]), dcFields("dc", dc ?? { type: "level" }))}</details>`,
         guided ? fields(pick("dc.stat", "Statistic", stat?.startsWith("lore:") ? "lore" : stat ?? "", [["", "None"], ...STATS.map((x) => [x, statLabel(x)]), ["lore", "Lore"]]), input("dc.lore", "Lore subject", stat?.startsWith("lore:") ? stat.slice(5) : "")) : "",
         guided ? row(check("secret", "Secret check", v.secret ?? t.secret)) : "",

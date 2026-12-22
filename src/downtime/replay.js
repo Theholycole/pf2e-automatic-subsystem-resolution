@@ -222,8 +222,11 @@ export function settlement(s, e) {
 function apply(s, e, confirmed) {
     if (e.type === "settle") {
         check(!confirmed.has(e.item), "That item has already been settled.");
-        // e.confirmed is what the GM saw when confirming, whatever later corrections make of the work.
-        const now = settlement(s,e), details = e.confirmed ? {...e.confirmed, item:e.item, by:e.by ?? null} : now;
+        // e.confirmed is what the GM saw when confirming. It stands whatever later corrections make of the work,
+        // even when they leave it unfinished, so the same item can't be paid twice.
+        let now = null;
+        try { now = settlement(s,e); } catch (error) { if (!e.confirmed || !(error instanceof RangeError)) throw error; }
+        const details = e.confirmed ? {...e.confirmed, item:e.item, by:e.by ?? null} : now;
         confirmed.set(e.item, {event:e.id, details, review:JSON.stringify(details) !== JSON.stringify(now)});
     } else {
         check(Object.hasOwn(actions,e.type), "Choose a known downtime event.");

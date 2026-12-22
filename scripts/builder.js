@@ -6,6 +6,8 @@ import { postCheck } from "./checks.js";
 import { group, partyLevel, roster } from "./party.js";
 import { statLabel } from "./rolls.js";
 import { listRecords, newRecordForm, openRecord, removeRecord } from "./records.js";
+import { isSiege, newSiege, openSiege } from "./siege.js";
+import { openVehicle } from "./vehicles.js";
 import { SubsystemWindow, extras, openScene, setListWindow } from "./windows.js";
 import { fromLibrary, generate, reroll } from "../src/builder/index.js";
 import { rosterOptions } from "../src/builder/roster.js";
@@ -173,6 +175,7 @@ class ScenesWindow extends SubsystemWindow {
         const id = d.scene;
         const actions = {
             newRecord: async () => { const made = await newRecordForm(d.kind); if (made) openRecord(made); }, openRecord: () => openRecord(d.record), deleteRecord: async () => { if (await sure("Delete record", "Delete this record and its history for good? This can't be undone.")) await removeRecord(d.record); },
+            vehicle: () => openVehicle(picked()?.uuid ?? ""), siege: () => { const t = picked(); return !t || (gm() && !isSiege(t)) ? (gm() ? newSiege(t?.uuid) : openSiege("")) : openSiege(t.uuid); },
             new: () => openBuilder(), groupCheck: () => openCheckForm(), editScene: () => openBuilder(id), openScene: () => openScene(id),
             startScene: async () => { if (!readScene(id).setup.party.length) throw new Refused("Choose the characters first. Edit the scene, then open Scene rules."); await ask("live", { scene: id, on: true }); openScene(id); },
             copyScene: () => { const { setup } = readScene(id); return ask("create", { setup: { ...setup, title: `${setup.title} (copy)` } }); },
@@ -183,6 +186,7 @@ class ScenesWindow extends SubsystemWindow {
         if (this.rendered) await this.render();
     }
 }
+const picked = () => canvas.tokens?.controlled[0]?.document ?? null, gm = () => game.user.isGM;
 let scenes = null;
 export function openScenes() { if (!scenes?.rendered) { scenes = new ScenesWindow(); setListWindow(scenes); } scenes.render({ force: true }); return scenes; }
 

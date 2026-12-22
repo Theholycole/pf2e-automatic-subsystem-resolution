@@ -63,3 +63,12 @@ test("a job needs its Lore named", async () => {
     const { readProject } = await import("../src/ui/forms.js"), f = { actor: "a", days: "2", rank: "trained", taskLevel: "1", "dc.stat": "lore", "dc.lore": "", "dc.own": "none" };
     assert.throws(() => readProject(f, { kind: "earn-income" }, "x"), /Name the Lore/); assert.equal(readProject({ ...f, "dc.lore": "Sailing" }, { kind: "personal-goal" }, "x").terms.skill, "lore:Sailing"); assert.deepEqual(readProject({ ...f, "dc.stat": "" }, { kind: "personal-goal" }, "x").terms, {});
 });
+test("a confirmation outlives a reroll that reopens the work, and never confirms an amount the GM didn't see", async () => {
+    const r = make("downtime", { spanDays: 14, party }, { type: "project", data: { id: "c", actor: "a", kind: "craft", title: "Lamp", terms: { rank: "trained", itemLevel: 1, priceCp: 1000, suppliedCp: 500, formula: true } } }, { type: "schedule", project: "c", days: 4 }, { type: "advance", days: 4 }, { type: "result", project: "c", degree: "criticalFailure" });
+    const before = stateOf(r); assert.equal(before.projects[0].status, "complete", JSON.stringify(before.ignored));
+    const paid = addEvent(r, { id: "s", type: "settle", item: "c" }), again = replaceRoll(addEvent(paid, { id: "v", type: "void", target: "s" }), "e3", { id: "n", degree: "success" }), [kept] = stateOf(JSON.parse(JSON.stringify(again))).settlements;
+    assert.equal(kept.amountCp, before.projects[0].amountCp); assert.equal(kept.review, true);
+    const done = addEvent(again, { id: "f", type: "finish", project: "c" }); assert.throws(() => addEvent(done, { id: "s2", type: "settle", item: "c" }), /already been settled/);
+    assert.throws(() => addEvent(r, { id: "s", type: "settle", item: "c", confirmed: { amountCp: 5 } }), /changed while/);
+    const { projectForm } = await import("../src/ui/forms.js"); assert.match(projectForm({ data: { kind: "treat-disease", terms: { skill: "medicine" } }, roster: [], values: { "dc.stat": "" } }), /value="" selected/);
+});

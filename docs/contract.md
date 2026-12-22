@@ -275,3 +275,13 @@ Journeys, downtime, duels and campaigns share `src/records/index.js`. A record i
 A duel's events are in `src/duel/replay.js`: `initiative { actor, stat, total, trained }`, `focus { actor, tradition, trained }`, `second { actor }`, `tie { actor }`, `next`, `end { why, winner }`, `void { target }`. Each is stamped with its `round`. Its setup is what `newDuel` takes.
 
 Commands through `ask`: the GM's `recordCreate { kind, title, setup }`, `recordEvent { record, event }` and `recordShare { record, on }`, and the players' `recordPropose { record, actor, text }`. A player's copy is `publicRecord(record, ownedIds)`, sent by socket to that player alone.
+
+## On the map
+
+Vehicles and siege weapons keep their state in a flag on their own token (`vehicle`, `siege`), so each map has its own. Geometry is pure code in feet (`src/vehicles/map.js`, `src/siege/map.js`); `scripts/mappick.js` turns it into pixels and shows the preview.
+
+- A player's client only asks. The active GM's client checks who is asking, plans the move again from the token's real position, and moves everything. The last step of a move and what the vehicle did are saved in one update.
+- A piloting check leaves a pending move: how far, whether it can turn, and whether it must go. Reckless failures and runaways are placed by the GM.
+- Anyone aboard, and a siege weapon marked as aboard, keeps their place on the deck.
+- In combat, `pf2e.startTurn` and `pf2e.endTurn` for the pilot start a new round or let the vehicle run on. `combatTurnChange` isn't used: in PF2e it reports the new turn as the previous one.
+- Chat cards name only what players can see, and leave hidden tokens out.

@@ -12,6 +12,8 @@ import { events as journeyEvents } from "../src/content/exploration.js";
 import { events as leadEvents } from "../src/content/leadership.js";
 import { offers } from "../src/content/downtime.js";
 import { change } from "../src/campaign/reputation.js";
+import { settlement } from "../src/downtime/replay.js";
+import { coins } from "../src/ui/parts.js";
 import { TRADITIONS } from "../src/duel/rules.js";
 
 import * as UI from "../src/ui/index.js";
@@ -131,7 +133,10 @@ const ACTIONS = {
         downRoll: (w, d, event) => rollWork(w.record, d.project, event),
         downResult: (w, d) => w.add({ type: "result", project: d.project, degree: d.degree || null, gm: d.gm ?? "", read: d.read ?? "" }),
         downBill: (w, d) => fill("Living costs", (x) => F.billForm({ ...x, day: w.state.day, from: Math.max(0, ...w.state.bills.filter((b) => b.actor === d.actor).map((b) => b.end)) + 1 }), (f) => w.add(F.readBill(f, d.actor))),
-        downSettle: async (w, d) => { if (await sure("Confirm", "<p>Have you already made this change on the character sheet? This only records it.</p>")) await w.add({ type: "settle", item: d.item, by: game.user.id }); },
+        downSettle: async (w, d) => {
+            const by = game.user.id, confirmed = JSON.parse(JSON.stringify(settlement(w.state, { item: d.item, by }))), change = [confirmed.amountCp ? coins(confirmed.amountCp) : "", confirmed.hp ? `${confirmed.hp} Hit Points` : ""].filter(Boolean).join(" and ") || "no coins or Hit Points";
+            if (await sure("Confirm", `<p>Have you already made this change on the character sheet: ${change}? This only records it.</p>`)) await w.add({ type: "settle", item: d.item, by, confirmed });
+        },
         downHistory: (w) => w.history()
     },
     duel: {

@@ -10,11 +10,18 @@ import { replay as duel } from "../duel/replay.js";
 import { duelView } from "../duel/rules.js";
 import { replay as campaign, publicView as campaignView } from "../campaign/replay.js";
 
+// What a confirmation is for. A window that was open while the result changed confirms nothing.
+function settleStamp(s, e) {
+    if (e.type !== "settle") return {};
+    const confirmed = JSON.parse(JSON.stringify(settlement(s, e)));
+    if (e.confirmed && JSON.stringify(e.confirmed) !== JSON.stringify(confirmed)) throw new RangeError("The result changed while you were confirming it. Check the new amount first.");
+    return { confirmed };
+}
 // members: who takes part. stamp: what every event of this kind remembers. seen: which members a player hears about.
 const partyOf = (setup) => setup.party.map((m) => m.id);
 export const KINDS = {
     journey: { label: "Journey", replay: journey, members: partyOf, view: (s, r) => journeyView(s, r) },
-    downtime: { label: "Downtime", replay: downtime, members: partyOf, stamp: (s, e) => (e.type === "settle" ? { confirmed: settlement(s, e) } : {}), seen: (ids, owned) => ids.filter((id) => owned.includes(id)), view: (s, r, owned) => downtimeView(s, owned) },
+    downtime: { label: "Downtime", replay: downtime, members: partyOf, stamp: settleStamp, seen: (ids, owned) => ids.filter((id) => owned.includes(id)), view: (s, r, owned) => downtimeView(s, owned) },
     duel: { label: "Duel", replay: duel, stamp: (s) => ({ round: s.round }), members: (setup) => setup.duelists, view: (s, r, owned) => duelView(s, s.duelists.find((d) => owned.includes(d)) ?? null) },
     campaign: { label: "Campaign", replay: campaign, members: () => [], view: (s) => campaignView(s) }
 };
