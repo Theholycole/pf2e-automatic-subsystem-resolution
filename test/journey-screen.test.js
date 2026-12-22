@@ -43,3 +43,13 @@ test("Subsist is offered for individual hex work, outside the minute clock", () 
         assert.ok(clock.includes('value="' + id + '"'));
     }
 });
+
+test("the GM sees the latest skipped action, with earlier reasons escaped and available", () => {
+    assert.doesNotMatch(draw(), /skipped during replay/);
+    const html = draw([travel, {type:"<bad>"}, travel]);
+    assert.match(html, /role="status"/);
+    assert.match(html, /Enter the next one first\.[\s\S]*Earlier skipped actions \(1\)[\s\S]*Unknown event &lt;bad&gt;/);
+    assert.doesNotMatch(html, /<bad>|data-activity="travel"/);
+    assert.match(html, /data-do="journeyEnter"/);
+    assert.doesNotMatch(draw([travel,travel,{type:"void",target:"1"}]), /skipped during replay/);
+});
