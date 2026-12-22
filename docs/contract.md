@@ -24,7 +24,7 @@ Cole asked for one module that helps a GM **build, prepare, run and resolve** su
 | `src/downtime/` | Shared days, work, rest, expenses, manual settlements and owner views | No |
 | `src/siege/` | Siege weapon statistics, loading, aiming, launching, misfires | No |
 | `src/duel/` | Combat and spellcasting duels | No |
-| `src/campaign/` | Reputation, and later leadership and campaign tracking | No |
+| `src/campaign/` | Reputation, leadership, and the campaign's own record | No |
 | `scripts/` | Storage, sockets, rolls, chat cards, windows | Yes |
 
 `src/` stays free of Foundry globals, so node tests cover it.
@@ -259,3 +259,11 @@ player. Resolve ownership on the GM side. With no ids it shares only the day and
 span. Owners see their proposals, schedule, titles, read text, shared result text,
 bills and non-secret amounts. Keep titles and read text player-safe. GM notes,
 terms, DCs, degrees, settlements, refusals and other characters stay private.
+
+## Campaign
+
+`replay(setup, events)` in `src/campaign/replay.js`. `setup` is `{ title, day, groups: [{ id, name, read, gm, points, shown }], threads: [{ id, title, read, gm, due, shown }], organization: { name, base, followers } }`, all optional.
+
+Events: `days { days }`, `group { data }`, `favor { group, kind, size, points?, ruinous? }`, `reputation { group, points }`, `organization { data }`, `recruit { delta }`, `base { base }`, `thread { data }`, `close { thread, read? }`, `show { target, on }`, `note { read?, gm? }`, `void { target }`. Any event can carry a private `reason`. When a journey or downtime ends, the GM adds its days with one `days` event.
+
+Send players only `publicView(state)`. It has a shown group's standing but not its points.
