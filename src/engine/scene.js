@@ -43,7 +43,7 @@ export const blockedBy = (setup, state, actor, nodeId) => setup.nodes.find((n) =
     && setup.nodes.find((x) => x.id === nodeId)?.kind !== "complication") ?? null;
 
 export function replay(setup, events = []) {
-    const system = SYSTEMS[setup.system], voided = new Set(events.filter((e) => e.type === "void").map((e) => e.target));
+    const system = SYSTEMS[setup.system], counted = new Set(), voided = new Set(events.filter((e) => e.type === "void").map((e) => e.target));
     const nodes = Object.fromEntries(setup.nodes.map((n) => [n.id, { points: 0, earned: 0, by: {}, done: false, open: n.kind === "complication" ? n.locked === false : !n.locked }]));
     const state = { round: 1, points: setup.start ?? 0, nodes, acted: {}, crossed: [], awareness: setup.awareness?.start ?? 0, dcShift: 0, edge: Object.fromEntries((setup.edge ?? []).map((e) => [e.id, { ...e }])), chase: null, status: "running", notes: [], ignored: [] };
     const tiers = system.awareness ? setup.awareness?.tiers ?? awarenessTiers(needOf(setup) || 10) : [];
@@ -92,6 +92,8 @@ export function replay(setup, events = []) {
     checkThresholds(null);
     if (setup.system === "chase" && setup.chase.kind === "pursue") quarryMoves(null, setup.chase.firstPace);
     for (const e of events) {
+        if (counted.has(e.id)) { state.ignored.push(e.id); continue; }
+        counted.add(e.id);
         if (e.type === "void" || voided.has(e.id)) continue;
         if (state.status !== "running" && !["adjust", "status", "note"].includes(e.type)) { state.ignored.push(e.id); continue; }
         if (e.type === "attempt") {

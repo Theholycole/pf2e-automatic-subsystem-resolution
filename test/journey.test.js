@@ -64,3 +64,4 @@ test("a party that can't move can't march, and bad times and hexes are refused",
     for (const hex of [{ terrain: "plains", travel: "awful" }, { terrain: "constructor" }, undefined]) { const s = replay(setup(), [ev("enter", { hex, force: true })]); assert.equal(s.hexes, 0); assert.equal(s.ignored.length, 1); }
     assert.throws(() => replay(setup(25, { terrain: "moon" })), /terrain/);
 });
+test("an event recorded twice counts once", () => { const e = ev("interval", { minutes: 10 }), s = replay(setup(), [e, e]); assert.equal(s.minutes, 10); assert.equal(s.ignored.length, 1); });

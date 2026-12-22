@@ -30,3 +30,16 @@ test("players see only what was shown, never points or private text", () => {
 test("a bad starting record is refused outright", () => {
     assert.throws(() => replay({ groups: [{ id: "a", name: "A" }, { id: "a", name: "B" }] }), /id of its own/); assert.throws(() => replay({ groups: [{ id: "a", name: "A", points: 80 }] }), /-50 to 50/);
 });
+test("a voided group's id is never reused, so showing it can't reveal something else", () => {
+    const events = [{ id: "a", type: "group", data: { id: "x", name: "Watch" } }, { id: "b", type: "thread", data: { id: "x", title: "SECRET plot" } }, { id: "c", type: "show", target: "x", on: true }, { id: "d", type: "group", data: { id: "x", name: "SECRET sect" } }];
+    for (const more of [[], [{ id: "v", type: "void", target: "a" }]]) assert.doesNotMatch(JSON.stringify(publicView(replay({}, [...events, ...more]))), /SECRET/);
+});
+test("a repeated event counts once, and malformed text is refused", () => {
+    const day = { id: "a", type: "days", days: 2 }, s = replay({}, [day, day]); assert.equal(s.day, 3); assert.equal(s.ignored.length, 1);
+    assert.equal(run({ type: "base", base: 5 }).ignored.length, 1); assert.equal(replay({}, [{ id: "a", type: "organization", data: { name: "Hand", base: 5 } }]).organization, null);
+    assert.throws(() => replay({ organization: { name: "Hand", base: {} } }), /text/); assert.equal(run({ type: "note", read: { html: 1 }, gm: "x" }).log.length, 0);
+});
+test("only a real yes shows something to players", () => {
+    assert.equal(run({ type: "show", target: "cult", on: "false" }).ignored.length, 1); assert.equal(run({ type: "group", data: { id: "n", name: "New", shown: "false" } }).ignored.length, 1);
+    assert.throws(() => replay({ groups: [{ id: "a", name: "A", shown: "false" }] }), /yes or no/); assert.throws(() => replay({ title: { gm: "SECRET" } }), /text/); assert.throws(() => replay({ threads: [{ id: "a", title: "A", read: { gm: "SECRET" } }] }), /text/);
+});
