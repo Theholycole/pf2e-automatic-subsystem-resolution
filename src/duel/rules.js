@@ -48,6 +48,7 @@ export function actSecond(duel, id) {
 export function settleTie(duel, first) {
     mine(duel, first);
     if (!ready(duel) || winner(duel)) refuse("Initiative isn't tied.");
+    if (duel.first) refuse("The tie is already settled.");
     return { ...duel, first };
 }
 // The dueling reaction a duelist has this round, and whether it's the stronger version against the other's choice.
@@ -67,6 +68,7 @@ export function nextRound(duel) {
     if (duel.over) refuse("The duel is over.");
     if (duel.ends.includes("turns") && duel.round >= duel.turns) refuse("The agreed turns are up. The judge decides the duel.");
     if (!ready(duel)) refuse("Both duelists roll initiative first.");
+    if (!order(duel)) refuse("Settle the tied initiative first.");
     return { ...duel, round: duel.round + 1, ...(KINDS[duel.kind].everyRound ? { rolls: {}, first: null } : {}) };
 }
 // winner: null for a draw, which only a duel of set turns can have. why: one of ENDS, or "cheated".
@@ -74,6 +76,7 @@ export function end(duel, { winner = null, why }) {
     if (duel.over) refuse("The duel is over.");
     if (winner && !duel.duelists.includes(winner)) refuse("The winner has to be one of the duelists.");
     if (why !== "cheated" && !duel.ends.includes(why)) refuse("This duel can't end that way.");
+    if (why === "turns" && !(duel.round >= duel.turns && order(duel))) refuse("The agreed turns aren't over yet.");
     if (!winner && why !== "turns") refuse("Choose who won.");
     return { ...duel, over: { winner, why } };
 }

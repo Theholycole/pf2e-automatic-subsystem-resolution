@@ -43,6 +43,11 @@ test("small favors stop counting with a group that already likes them", () => {
 });
 test("someone wins unless the agreed turns run out, and a duel stops there", () => {
     const d = D.newDuel({ kind: "mixed", duelists: ["a", "b"], ends: ["turns", "yield"], turns: 1 }), rolled = D.rollInitiative(D.rollInitiative(d, "a", roll("arcana", 12)), "b", roll("deception", 9));
-    assert.throws(() => D.end(d, { why: "yield" }), /who won/); assert.throws(() => D.end(d, { why: "cheated" }), /who won/); assert.equal(D.end(d, { why: "turns" }).over.winner, null); assert.throws(() => D.nextRound(rolled), /turns are up/);
+    assert.throws(() => D.end(d, { why: "yield" }), /who won/); assert.throws(() => D.end(d, { why: "cheated" }), /who won/); assert.throws(() => D.end(d, { why: "turns" }), /aren't over/); assert.throws(() => D.end({ ...rolled, turns: 3 }, { why: "turns" }), /aren't over/); assert.equal(D.end(rolled, { why: "turns" }).over.winner, null); assert.throws(() => D.nextRound(rolled), /turns are up/);
     const next = D.nextRound({ ...rolled, turns: 3 }); assert.equal(D.duelView(next, "a").focus, "arcane"); assert.equal(D.duelView(next, "b").focus, null); assert.equal(D.duelView(next).focus, null); assert.equal(D.duelView(next, "a").own, null);
+});
+test("a tie is settled once, before the next round, and a spellcasting duel keeps that order", () => {
+    const tie = both("spell", roll("arcana", 20), roll("nature", 20)); assert.throws(() => D.nextRound(tie), /tied/);
+    const next = D.nextRound(D.settleTie(tie, "a")); assert.deepEqual(D.order(next), ["a", "b"]); assert.throws(() => D.settleTie(next, "b"), /already settled/);
+    const combat = D.nextRound(D.settleTie(both("combat", roll("deception", 9), roll("deception", 9)), "a")), again = D.rollInitiative(D.rollInitiative(combat, "a", roll("deception", 7)), "b", roll("deception", 7)); assert.deepEqual(D.order(D.settleTie(again, "b")), ["b", "a"]);
 });
