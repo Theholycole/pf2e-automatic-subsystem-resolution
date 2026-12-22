@@ -276,6 +276,15 @@ function assignments(s, names, current, mode) {
     return form(grid(...rows) + controls) + `<details><summary>Activity reminders</summary><ul class="ss-ways">${help}</ul></details>`;
 }
 
+function journeyFeedback(ignored) {
+    if (!ignored?.length) return "";
+    const earlier = ignored.slice(0, -1).reverse();
+    return `<aside class="ss-panel ss-prompt" role="status"><strong>Last action skipped during replay</strong>
+        ${line(ignored.at(-1).why)}
+        ${earlier.length ? `<details><summary>Earlier skipped actions (${earlier.length})</summary>
+            <ul>${earlier.map(e => `<li>${esc(e.why)}</li>`).join("")}</ul></details>` : ""}</aside>`;
+}
+
 export function journey({ state: s, names = {}, assignments: current = [], level, statLabel = stat }) {
     const fresh = !s.acted && !s.minutes && !s.marching;
     const available = s.left >= 1 && s.party.length > 0 && s.perDay > 0;
@@ -296,7 +305,7 @@ export function journey({ state: s, names = {}, assignments: current = [], level
     const individual = available && !s.marching ? `<details><summary>Spend an activity separately</summary>
         <p>Each character chooses a task. Spend one hexploration activity for the whole group.</p>
         ${assignments(s,names,[],"hex")}</details>` : "";
-    return root("journey", title("Day " + s.day + " · Hex " + (s.hexes + 1), terrain) + day +
+    return root("journey", title("Day " + s.day + " · Hex " + (s.hexes + 1), terrain) + day + journeyFeedback(s.ignored) +
         `<div class="ss-panel">${grid(journeyProgress("Travel",s.progress,s.cost),journeyProgress("Reconnoiter",s.scouted,s.scoutCost))}
         ${s.left === 0.5 ? line("Half an activity is available. A full activity takes two ordinary travel days.") : ""}
         ${s.arrived ? line("Crossing complete. Choose the next hex before travelling farther.") : ""}

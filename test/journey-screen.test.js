@@ -34,3 +34,13 @@ test("available actions respect arrival, elapsed time, slow parties and forced m
     assert.match(forced,/data-activity="travel"/);
     assert.doesNotMatch(forced,/journeyInterval|data-activity="reconnoiter"|journeyRest|data-activity="individual"/);
 });
+
+test("the GM sees the latest skipped action, with earlier reasons escaped and available", () => {
+    assert.doesNotMatch(draw(), /skipped during replay/);
+    const html = draw([travel, {type:"<bad>"}, travel]);
+    assert.match(html, /role="status"/);
+    assert.match(html, /Enter the next one first\.[\s\S]*Earlier skipped actions \(1\)[\s\S]*Unknown event &lt;bad&gt;/);
+    assert.doesNotMatch(html, /<bad>|data-activity="travel"/);
+    assert.match(html, /data-do="journeyEnter"/);
+    assert.doesNotMatch(draw([travel,travel,{type:"void",target:"1"}]), /skipped during replay/);
+});
