@@ -4,9 +4,9 @@ import { ask, attemptText, ops, queued } from "./play.js";
 import { SubsystemWindow, hudButton } from "./windows.js";
 import { readRoll, rollTagged } from "./rolls.js";
 import { boxOf, middle, pickPoint, shownName, toPixels } from "./mappick.js";
-import { canAct, saveCounted, flagOf as readFlag, isLater, near, ownRound, post, roundOf, wallsOf, whisperTo } from "./ground.js";
+import { canAct, labelOf, saveCounted, flagOf as readFlag, isLater, near, ownRound, post, roundOf, wallsOf, whisperTo } from "./ground.js";
 import { firstHit } from "../src/vehicles/map.js";
-import { held as vehicleOf } from "./vehicles.js";
+import { held as vehicleOf, riding } from "./vehicles.js";
 import { Refused } from "../src/engine/commands.js";
 import * as R from "../src/siege/rules.js";
 import { attackPenalty } from "../src/vehicles/rules.js";
@@ -27,7 +27,7 @@ const speedOf = (a) => a?.system?.movement?.speeds?.land?.value ?? a?.system?.at
 // The crew who are there to work it: next to the weapon and able to act.
 const present = (t, h) => { const by = new Set(nextTo(t).map((x) => x.id)); return crewOf(t, h).filter((x) => by.has(x.id)); };
 // The vehicle that carries the weapon, if any: its motion makes the launch harder to place.
-const onVehicle = (t) => { const v = t.parent.tokens.find((x) => x.actor?.type === "vehicle" && x.id !== t.id && x.getFlag(MODULE_ID, "vehicle") && vehicleOf(x).state.aboard.includes(t.id)); return v ? attackPenalty(vehicleOf(v).state) : 0; };
+const onVehicle = (t) => { const v = t.parent.tokens.find((x) => x.actor?.type === "vehicle" && x.id !== t.id && x.getFlag(MODULE_ID, "vehicle") && riding(x, vehicleOf(x)).some((y) => y.id === t.id)); return v ? attackPenalty(vehicleOf(v).state) : 0; };
 const inArea = (t, shape, aim) => { const box = boxOf(t); return t.parent.tokens.filter((x) => x.id !== t.id && x.actor && !["party", "loot"].includes(x.actor.type) && near(x, t, shape.feet) && hits(shape, box, aim, boxOf(x))); };
 // Nobody hidden is named on a card players can read. The GM is told in private.
 const tellGM = async (t, tokens) => { const out = tokens.filter((x) => x.hidden); if (out.length) await ChatMessage.create({ content: `<p>Hidden, but also in the area: ${out.map((x) => foundry.utils.escapeHTML(x.name)).join(", ")}.</p>`, speaker: { alias: t.name }, whisper: ChatMessage.getWhisperRecipients("GM").map((u) => u.id) }); };
@@ -37,13 +37,13 @@ const change = (uuid, user, work) => queued(uuid, async () => { const t = tokenO
 const gmOnly = (user) => { if (!user.isGM) throw new Refused("Only the GM can do that."); };
 const crewed = (t, h, w, user) => { if (user.isGM) return; if (!present(t, h).some((c) => owns(c, user))) throw new Refused("Join the crew first."); if (!R.enoughCrew(w, present(t, h).length)) throw new Refused(`It takes ${w.crew.min} next to it to work this weapon. The GM can allow fewer.`); };
 const member = (t, h, id, user) => { const c = present(t, h).find((x) => x.id === id); if (!c) throw new Refused("Choose someone from the crew who is next to it."); if (!user.isGM && !owns(c, user)) throw new Refused("That isn't your character."); return c; };
-const flat = async (t, w, state) => { if (!R.misfireRisk(w, state)) return null; const roll = await new Roll("1d20").evaluate(); await roll.toMessage({ flavor: `Misfire flat check, DC ${R.MISFIRE_DC}`, speaker: { alias: t.name }, whisper: whisperTo(t) }); return roll.total; };
+const flat = async (t, w, state) => { if (!R.misfireRisk(w, state)) return null; const roll = await new Roll("1d20").evaluate(); await roll.toMessage({ flavor: `Misfire flat check, DC ${R.MISFIRE_DC}`, speaker: { alias: labelOf(t) }, whisper: whisperTo(t) }); return roll.total; };
 async function fired(t, h, out) {
     await save(t, { ...h, state: out.state, at: roundOf(t) });
-    if (out.result === "jammed") await post(t, `<section class="pf2e-subsystem-check"><header><h3>${foundry.utils.escapeHTML(t.name)}</h3><p>Misfire</p></header><p>It jams, and the attack is a critical failure.</p></section>`);
+    if (out.result === "jammed") await post(t, `<section class="pf2e-subsystem-check"><header><h3>${foundry.utils.escapeHTML(labelOf(t))}</h3><p>Misfire</p></header><p>It jams, and the attack is a critical failure.</p></section>`);
     if (out.result !== "exploded") return false;
     const b = boxOf(t), caught = t.parent.tokens.filter((x) => x.id !== t.id && x.actor && near(x, t, 30) && (() => { const c = boxOf(x); return gridFeet(Math.max(0, c.x - b.x - b.w + 5, b.x - c.x - c.w + 5), Math.max(0, c.y - b.y - b.h + 5, b.y - c.y - c.h + 5)) <= 30; })());
-    await post(t, boomCard({ name: t.name, boom: out.payload, hits: listed(caught) })); await tellGM(t, caught); return true;
+    await post(t, boomCard({ name: labelOf(t), boom: out.payload, hits: listed(caught) })); await tellGM(t, caught); return true;
 }
 const COMMANDS = {
     // The GM picks the whole crew. A player only answers for their own characters.
@@ -72,7 +72,7 @@ const COMMANDS = {
         await fired(t, h, out);
         if (out.result !== "launched") return;
         const struck = inArea(t, kind, aim), types = damageTypes(w.launch.type), three = /^three/.test(shot.area);
-        await post(t, shotCard({ name: t.name, shot: shapes(shot.area).length > 1 ? { ...shot, area: `${kind.feet}-foot ${kind.shape}` } : shot, type: types.includes(type) ? type : types[0], dc, hits: listed(struck), choose: three ? 3 : 0, splash: w.splash ?? 0, persistent: w.persistent ?? null }));
+        await post(t, shotCard({ name: labelOf(t), shot: shapes(shot.area).length > 1 ? { ...shot, area: `${kind.feet}-foot ${kind.shape}` } : shot, type: types.includes(type) ? type : types[0], dc, hits: listed(struck), choose: three ? 3 : 0, splash: w.splash ?? 0, persistent: w.persistent ?? null }));
         await tellGM(t, struck);
     },
     async ram(t, h, w, { who, map, target }, user) {
@@ -81,7 +81,7 @@ const COMMANDS = {
         await fired(t, h, out);
         if (out.result !== "rammed") return null;
         const strong = Math.max(...present(t, h).map((x) => x.actor.system.abilities?.str?.mod ?? 0)), aimed = target ? t.parent.tokens.get(target) : null, against = aimed && !aimed.hidden && near(aimed, t) ? aimed : null;
-        return { weapon: t.uuid, rider: c.uuid, category: w.proficiency, map: [0, -5, -10].includes(Number(map)) ? Number(map) : 0, ac: against?.actor?.system?.attributes?.ac?.value ?? null, title: t.name, damage: `${w.ram.damage}${strong > 0 ? `+${strong}` : ""}`, type: w.ram.type };
+        return { weapon: t.uuid, rider: c.uuid, category: w.proficiency, map: [0, -5, -10].includes(Number(map)) ? Number(map) : 0, ac: against?.actor?.system?.attributes?.ac?.value ?? null, title: labelOf(t), secret: t.hidden || c.hidden, damage: `${w.ram.damage}${strong > 0 ? `+${strong}` : ""}`, type: w.ram.type };
     },
     clear: (t, h, w, a, user) => { if (!user.isGM && !present(t, h).some((c) => owns(c, user))) throw new Refused("Join the crew first."); return save(t, { ...h, state: R.clearJam(h.state) }); }, round: (t, h, w, a, user) => { ownRound(t, user); return save(t, { ...h, state: R.nextRound(h.state), at: roundOf(t) }); },
     clean: (t, h, w, a, user) => { gmOnly(user); return save(t, { ...h, state: R.clean(h.state) }); }, day: (t, h, w, a, user) => { gmOnly(user); return save(t, { ...h, state: R.nextDay(h.state) }); },
@@ -114,7 +114,7 @@ ops.set("siegeRoll", { player: true, run: ({ token, who }, user) => change(token
     crewed(t, h, w, user); const c = member(t, h, who, user);
     if (w.load?.dc == null) throw new Refused("Loading this weapon doesn't take a check.");
     R.load(w, h.state, { degree: "failure" }); // refuses a jammed, full or destroyed weapon before anyone rolls
-    return { rider: c.uuid, stat: "athletics", dc: { value: w.load.dc, visible: false }, title: t.name, private: t.hidden, label: "Load", tag: ["siege", token, who, newId(), String(h.rev ?? 0)] };
+    return { rider: c.uuid, stat: "athletics", dc: { value: w.load.dc, visible: false }, title: labelOf(t), private: t.hidden || c.hidden, label: "Load", tag: ["siege", token, who, newId(), String(h.rev ?? 0)] };
 }) });
 async function onRoll(message) {
     if (!isActiveGM()) return;
@@ -135,21 +135,21 @@ async function strike(plan, event) {
     const actor = fromUuidSync(plan.rider).actor, rank = actor.system.proficiencies?.attacks?.[plan.category]?.rank ?? 1, Statistic = actor.getStatistic("society")?.constructor, { Modifier } = game.pf2e;
     if (!Statistic) throw new Refused(`${actor.name} can't Strike with it.`);
     const mods = [new Modifier({ slug: "str", label: game.i18n.localize("PF2E.AbilityStr"), modifier: actor.system.abilities?.str?.mod ?? 0, type: "ability" }), new Modifier({ slug: "proficiency", label: "Proficiency", modifier: rank ? rank * 2 + actor.level : 0, type: "proficiency" }), ...(plan.map ? [new Modifier({ slug: "multiple-attack-penalty", label: "Multiple attack penalty", modifier: plan.map, type: "untyped" })] : [])];
-    const rolled = await new Statistic(actor, { slug: "siege-ram", label: "Ram", domains: ["all", "attack", "attack-roll", "strike-attack-roll", "melee-attack-roll"], modifiers: mods, check: { type: "attack-roll" } }).roll({ event, ...(tokenOf(plan.weapon)?.hidden ? { rollMode: "gmroll", messageMode: "gm" } : {}), label: `${foundry.utils.escapeHTML(plan.title)}: Ram`, ...(plan.ac ? { dc: { value: plan.ac, visible: false } } : {}) });
+    const rolled = await new Statistic(actor, { slug: "siege-ram", label: "Ram", domains: ["all", "attack", "attack-roll", "strike-attack-roll", "melee-attack-roll"], modifiers: mods, check: { type: "attack-roll" } }).roll({ event, ...(plan.secret ? { rollMode: "gmroll", messageMode: "gm" } : {}), label: `${foundry.utils.escapeHTML(plan.title)}: Ram`, ...(plan.ac ? { dc: { value: plan.ac, visible: false } } : {}) });
     // No damage for a miss. Without a target the GM decides whether it hit.
     if (!rolled || rolled.degreeOfSuccess < 2) return;
     const critical = rolled.degreeOfSuccess === 3;
-    await post(tokenOf(plan.weapon), `<section class="pf2e-subsystem-check"><header><h3>${foundry.utils.escapeHTML(plan.title)}</h3><p>${critical ? "Critical hit: apply the damage with the double button" : "Ram damage"}</p></header><p>@Damage[(${plan.damage})[${plan.type}]]</p></section>`);
+    await post(tokenOf(plan.weapon), `<section class="pf2e-subsystem-check"><header><h3>${foundry.utils.escapeHTML(plan.title)}</h3><p>${critical ? "Critical hit: apply the damage with the double button" : "Ram damage"}</p></header><p>@Damage[(${plan.damage})[${plan.type}]]</p></section>`, plan.secret);
 }
 
 class SiegeWindow extends SubsystemWindow {
     static DEFAULT_OPTIONS = { position: { width: 560, height: 720 } };
     constructor(uuid) { super(`siege-${uuid.replaceAll(".", "-")}`); this.uuid = uuid; }
-    get title() { return tokenOf(this.uuid)?.name ?? "Siege weapon"; }
+    get title() { const t = tokenOf(this.uuid); return t ? (game.user.isGM ? t.name : labelOf(t)) : "Siege weapon"; }
     html() {
         const t = tokenOf(this.uuid), h = flagOf(t), w = weapon(h.weapon), crew = present(t, h).filter((c) => game.user.isGM || !c.hidden || owns(c, game.user));
         const people = crew.filter((c) => game.user.isGM || owns(c, game.user)).concat(crew.filter((c) => !game.user.isGM && !owns(c, game.user)));
-        return screen({ name: t.name, gm: game.user.isGM, weapon: w, state: h.state, rounds: game.user.isGM || !roundOf(t), shapes: w.launch ? shapes(w.launch.area) : [], shape: h.shape ?? 0, crew: people.map((c) => ({ id: c.id, name: game.user.isGM ? c.name : shownName(c) })), atMost: crew.length ? Math.min(...crew.map((c) => speedOf(c.actor))) : null, vehicle: onVehicle(t) });
+        return screen({ name: this.title, gm: game.user.isGM, weapon: w, state: h.state, rounds: game.user.isGM || !roundOf(t), shapes: w.launch ? shapes(w.launch.area) : [], shape: h.shape ?? 0, crew: people.map((c) => ({ id: c.id, name: game.user.isGM ? c.name : shownName(c) })), atMost: crew.length ? Math.min(...crew.map((c) => speedOf(c.actor))) : null, vehicle: onVehicle(t) });
     }
     async act(name, d, event) {
         const token = tokenOf(this.uuid), h = flagOf(token), w = weapon(h.weapon), send = (act, args = {}) => ask("siege", { token: this.uuid, act, ...args });

@@ -2,6 +2,7 @@
 import { MODULE_ID } from "./const.js";
 import { Refused } from "../src/engine/commands.js";
 import { saveFlag } from "./store.js";
+import { weapon } from "../src/siege/weapons.js";
 import { toFeet } from "./mappick.js";
 
 const up = (t) => t._source.elevation ?? 0;
@@ -20,9 +21,11 @@ export const isLater = (now, last) => !!now && (now.fight !== last?.fight || now
 export const ownRound = (token, user) => { if (!user.isGM && roundOf(token)) throw new Refused("The rounds follow the encounter. Only the GM can start one by hand."); };
 // Someone who can't act can't pilot or work a weapon.
 export const canAct = (t) => !!t?.actor && !t.actor.isDead && !["unconscious", "paralyzed", "petrified", "dying"].some((c) => t.actor.hasCondition?.(c));
+// What players may call it: its own name only where they can already see that.
+export const labelOf = (token) => (token.hidden || token.actor?.hasPlayerOwner || token.playersCanSeeName ? token.name : weapon(flagOf(token, "siege")?.weapon)?.label ?? "The vehicle");
 const gms = () => ChatMessage.getWhisperRecipients("GM").map((u) => u.id);
 // What a hidden vehicle or weapon does is for the GM alone.
-export const post = (token, content, secret = token.hidden) => ChatMessage.create({ content, speaker: { alias: token.name }, ...(secret ? { whisper: gms() } : {}) });
+export const post = (token, content, secret = token.hidden) => ChatMessage.create({ content, speaker: { alias: secret ? token.name : labelOf(token) }, ...(secret ? { whisper: gms() } : {}) });
 export const whisperTo = (token) => (token.hidden ? gms() : []);
 // Every save counts up, so a roll made for an earlier moment can be told apart. mark: remember this save as the one a roll made.
 export function saveCounted(token, name, data, mark = false) {

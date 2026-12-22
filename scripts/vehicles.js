@@ -4,7 +4,7 @@ import { ask, attemptText, byOf, ops, queued } from "./play.js";
 import { SubsystemWindow, hudButton } from "./windows.js";
 import { readRoll, rollTagged, statLabel } from "./rolls.js";
 import { boxOf, middle, pickPoint, shownName, toPixels } from "./mappick.js";
-import { canAct, saveCounted, isLater, near, ownRound, post, roundOf, wallsOf } from "./ground.js";
+import { canAct, labelOf, saveCounted, isLater, near, ownRound, post, roundOf, wallsOf } from "./ground.js";
 import { Refused } from "../src/engine/commands.js";
 import { damageFormula, readPiloting, readSpeed } from "../src/vehicles/read.js";
 import * as R from "../src/vehicles/rules.js";
@@ -22,7 +22,7 @@ export const held = (token) => ({ ...blank(token), ...foundry.utils.deepClone(to
 const save = (token, data, mark) => saveCounted(token, FLAG, data, mark);
 const aboardOf = (token, h) => h.state.aboard.map((id) => token.parent.tokens.get(id)).filter(Boolean);
 // Those really on the deck now: someone who has left without saying so isn't carried along.
-const riding = (token, h) => { const on = new Set(standing(token).map((t) => t.id)); return aboardOf(token, h).filter((t) => on.has(t.id)); };
+export const riding = (token, h) => { const on = new Set(standing(token).map((t) => t.id)); return aboardOf(token, h).filter((t) => on.has(t.id)); };
 const broken = (actor) => { const hp = actor.system.attributes?.hp; return !!actor.hasCondition?.("broken") || (hp?.brokenThreshold > 0 && hp.value <= hp.brokenThreshold); };
 const plays = (t, user) => !!t?.actor?.testUserPermission(user, "OWNER");
 // Whoever is aboard, or standing on it and could be.
@@ -38,7 +38,7 @@ function facts(token) {
         collision: { dc: R.collisionDC(token.actor.system.attributes.collisionDC?.value ?? 15, { broken: isBroken }), formula: damageFormula(token.actor.system.attributes.collisionDamage?.value)[0] ?? "1d6" } };
 }
 function bodies(token, h) {
-    const on = new Set([token.id, ...h.state.aboard, h.pending?.passed]), high = token.actor.system.details.space?.high || 5;
+    const on = new Set([token.id, ...riding(token, h).map((t) => t.id), h.pending?.passed]), high = token.actor.system.details.space?.high || 5;
     return token.parent.tokens.filter((t) => t.actor && !on.has(t.id) && (game.user.isGM || !t.hidden) && !["loot", "party", "army"].includes(t.actor.type) && !t.actor.isDead && near(t, token, high)).map(boxOf);
 }
 const planFor = (token, f, point) => { const p = f.h.pending, plan = planMove(f.pose, point, p, { ...f.shape, sluggish: f.h.sluggish }); return plan.ok ? { ...plan, met: meet(plan, f.shape, token.actor.size, bodies(token, f.h), { collides: p.collides, rammed: p.rammed, walls: f.h.walls ? wallsOf(token) : [] }) } : plan; };
@@ -47,8 +47,8 @@ const change = (uuid, user, work) => queued(uuid, async () => { const token = ne
 // Passengers can look, take their seats and Take Control. What the vehicle does is up to its pilot.
 const pilotOnly = (token, h, user) => { const p = token.parent.tokens.get(h.state.pilot); if (!user.isGM && !p?.actor?.testUserPermission(user, "OWNER")) throw new Refused("Only the pilot can do that."); };
 // A pilot who can't act has lost control. What's left of the move goes straight on, and the GM places it.
-const adrift = (h) => ({ ...h, state: { ...h.state, controlled: false }, pending: h.pending && !h.pending.ram ? { ...h.pending, turn: false, must: true, drift: 0, collides: true, controlled: false, gmOnly: true, why: "The pilot can't act and lost control of it." } : h.pending ? { ...h.pending, turn: false, must: true, controlled: false, gmOnly: true } : null });
-const unable = (token, h) => !!h.state.pilot && h.state.controlled && (h.state.rolling || !!h.pending) && !canAct(token.parent.tokens.get(h.state.pilot));
+const adrift = (h) => ({ ...h, state: { ...h.state, controlled: false }, pending: h.pending && !h.pending.ram ? { ...h.pending, turn: false, must: true, drift: 0, collides: true, controlled: false, gmOnly: true, why: "Its pilot can't steer it any more, so it's out of control." } : h.pending ? { ...h.pending, turn: false, must: true, controlled: false, gmOnly: true } : null });
+const unable = (token, h) => !!h.state.pilot && h.state.controlled && (h.state.rolling || !!h.pending) && !(canAct(token.parent.tokens.get(h.state.pilot)) && riding(token, h).some((t) => t.id === h.state.pilot));
 const gmOnly = (user) => { if (!user.isGM) throw new Refused("Only the GM can do that."); };
 const settled = (h) => { if (h.pending) throw new Refused("Finish its move first."); };
 const whole = (f) => { if (f.destroyed) throw new Refused("It's destroyed."); };
@@ -66,7 +66,7 @@ const COMMANDS = {
         const p = f.h.pending;
         if (!p || p.ram) throw new Refused("It has no move to make.");
         whole(f);
-        if (unable(token, f.h)) { await save(token, adrift(f.h)); throw new Refused("The pilot can't act and lost control of it. The GM places the rest of its move."); }
+        if (unable(token, f.h)) { await save(token, adrift(f.h)); throw new Refused("Its pilot can't steer it any more, so it's out of control. The GM places the rest of its move."); }
         if (p.gmOnly) gmOnly(user); else pilotOnly(token, f.h, user);
         if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Refused("Choose a point on the map.");
         const plan = planFor(token, f, { x, y });
@@ -76,14 +76,14 @@ const COMMANDS = {
         await save(token, finished(token, f.h, p, met));
         await riding(token, f.h).filter((t) => t.getFlag(MODULE_ID, "siege")).reduce((work, t) => () => queued(t.uuid, work), () => move(token, f, plan, met))();
         const all = [...met.over.map((id) => ({ id, how: "over" })), ...(met.ram ? [{ id: met.ram, how: "ram" }] : [])].map((b) => ({ ...b, token: token.parent.tokens.get(b.id) })), hidden = all.filter((b) => b.token.hidden), seen = all.filter((b) => !b.token.hidden);
-        const card = (list, secret) => post(token, collisionCard({ name: token.name, bodies: list.map((b) => ({ how: b.how, name: secret ? b.token.name : shownName(b.token), vehicle: b.token.actor.type === "vehicle" })), dc: f.collision.dc, formula: f.collision.formula }), secret);
+        const card = (list, secret) => post(token, collisionCard({ name: secret ? token.name : labelOf(token), bodies: list.map((b) => ({ how: b.how, name: secret ? b.token.name : shownName(b.token), vehicle: b.token.actor.type === "vehicle" })), dc: f.collision.dc, formula: f.collision.formula }), secret);
         if (seen.length) await card(seen, token.hidden);
         if (hidden.length) await card(hidden, true);
     },
-    stay(token, { h }, a, user) { pilotOnly(token, h, user); if (!h.pending || h.pending.must || h.pending.ram) throw new Refused("It has to move."); return save(token, done(h, h.pending)); },
+    stay(token, { h }, a, user) { pilotOnly(token, h, user); if (!h.pending || h.pending.must || h.pending.ram || unable(token, h)) throw new Refused("It has to move."); return save(token, done(h, h.pending)); },
     ramStops(token, { h, collision }, a, user) {
         gmOnly(user); if (!h.pending?.ram) throw new Refused("It isn't ramming anything.");
-        return save(token, done(h, { ...h.pending, left: 0 })).then(() => post(token, `<section class="pf2e-subsystem-check"><header><h3>${foundry.utils.escapeHTML(token.name)}</h3><p>Ram</p></header><p>The vehicle and its pilot take the same collision damage, with no save.</p><p>@Damage[${collision.formula}[bludgeoning]]</p></section>`));
+        return save(token, done(h, { ...h.pending, left: 0 })).then(() => post(token, `<section class="pf2e-subsystem-check"><header><h3>${foundry.utils.escapeHTML(labelOf(token))}</h3><p>Ram</p></header><p>The vehicle and its pilot take the same collision damage, with no save.</p><p>@Damage[${collision.formula}[bludgeoning]]</p></section>`));
     },
     ramOn(token, { h }, a, user) { gmOnly(user); if (!h.pending?.ram) throw new Refused("It isn't ramming anything."); return save(token, { ...h, pending: { ...h.pending, ram: null, rammed: true, passed: h.pending.ram } }); }
 };
@@ -148,7 +148,7 @@ ops.set("vehicleRoll", { player: true, run: ({ token, kind, check, who }, user) 
     if (!canAct(rider)) throw new Refused("They can't act right now.");
     if (kind !== "control" && !Object.hasOwn(R.DRIVES, kind)) throw new Refused("Unknown command.");
     if (kind !== "control" && !R.canDrive(h.state)) throw new Refused(h.state.controlled ? "It has already used its one move action this round." : "Nobody has control of it.");
-    return { stat: c.stat, rider: rider.uuid, dc: { value: c.dc, visible: false }, penalty: R.DRIVES[kind]?.penalty ?? 0, title: t.name, private: t.hidden, label: kind === "control" ? "Take Control" : R.DRIVES[kind].label, tag: ["vehicle", token, kind, id, String(check), newId(), String(h.rev ?? 0)] };
+    return { stat: c.stat, rider: rider.uuid, dc: { value: c.dc, visible: false }, penalty: R.DRIVES[kind]?.penalty ?? 0, title: labelOf(t), private: t.hidden || rider.hidden, label: kind === "control" ? "Take Control" : R.DRIVES[kind].label, tag: ["vehicle", token, kind, id, String(check), newId(), String(h.rev ?? 0)] };
 }) });
 async function roll(token, kind, check, who, event) {
     const plan = await ask("vehicleRoll", { token, kind, check, who }), actor = fromUuidSync(plan.rider).actor;
@@ -180,10 +180,10 @@ async function onRoll(message) {
 class VehicleWindow extends SubsystemWindow {
     static DEFAULT_OPTIONS = { position: { width: 560, height: 620 } };
     constructor(uuid) { super(uuid.replaceAll(".", "-")); this.uuid = uuid; }
-    get title() { return tokenOf(this.uuid)?.name ?? "Vehicle"; }
+    get title() { const t = tokenOf(this.uuid); return t ? (game.user.isGM ? t.name : labelOf(t)) : "Vehicle"; }
     html() {
         const token = need(this.uuid), f = facts(token), { h } = f, rammed = token.parent.tokens.get(h.pending?.ram), aboard = aboardOf(token, h).filter((t) => game.user.isGM || !t.hidden || t.isOwner);
-        return screen({ name: token.name, gm: game.user.isGM, state: h.state, pending: h.pending ? { ...h.pending, ramName: rammed && (game.user.isGM ? rammed.name : shownName(rammed)) } : null, broken: f.broken, destroyed: f.destroyed, walls: h.walls, rounds: game.user.isGM || !roundOf(token), speeds: f.speeds, speed: f.speed, drives: game.user.isGM || !!token.parent.tokens.get(h.state.pilot)?.actor?.isOwner, speedAt: h.speedAt, feet: h.feet, pilot: h.state.pilot, aboard: aboard.map((t) => ({ id: t.id, name: game.user.isGM ? t.name : shownName(t) })), checks: f.checks, sluggish: h.sluggish, front: h.front, terrain: h.terrain, adjust: h.adjust, penalty: R.attackPenalty(h.state) });
+        return screen({ name: this.title, gm: game.user.isGM, state: h.state, pending: h.pending ? { ...h.pending, ramName: rammed && (game.user.isGM ? rammed.name : shownName(rammed)) } : null, broken: f.broken, destroyed: f.destroyed, walls: h.walls, rounds: game.user.isGM || !roundOf(token), speeds: f.speeds, speed: f.speed, drives: game.user.isGM || !!token.parent.tokens.get(h.state.pilot)?.actor?.isOwner, speedAt: h.speedAt, feet: h.feet, pilot: h.state.pilot, aboard: aboard.map((t) => ({ id: t.id, name: game.user.isGM ? t.name : shownName(t) })), checks: f.checks, sluggish: h.sluggish, front: h.front, terrain: h.terrain, adjust: h.adjust, penalty: R.attackPenalty(h.state) });
     }
     async act(name, d, event) {
         const send = (act, args = {}) => ask("vehicle", { token: this.uuid, act, ...args });

@@ -1,7 +1,7 @@
 {
   "id": "pf2e-automatic-subsystem-resolution",
   "title": "PF2e Automatic Subsystem Resolution",
-  "description": "Build and run Pathfinder's subsystems: group checks, chases, infiltrations, research, influence and custom Victory Point scenes, with a GM dashboard, an encounter builder and a challenge library.",
+  "description": "Build and run Pathfinder's subsystems: chases, infiltrations, research, influence, Victory Points and group checks, plus journeys, downtime, duels, reputation, and vehicles and siege weapons on the map.",
   "version": "0.1.0",
   "license": "LICENSE",
   "compatibility": { "minimum": "14", "verified": "14" },
