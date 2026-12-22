@@ -11,6 +11,7 @@ import { places } from "../content/index.js";
 
 import { esc, words, stat, attrs, btn, line, badge, row, title, root, nameOf, keep, form, grid,
     text, select, list, labels, number, eventCard, replayFeedback } from "./parts.js";
+export { journeyPlayer, downtimePlayer, duelPlayer, campaignPlayer } from "./players.js";
 export { campaign } from "./campaign-screen.js";
 export { downtime } from "./downtime.js";
 export { duel, reputation, leadership } from "./campaign.js";
