@@ -21,11 +21,11 @@ test("Speeds read from their text", () => {
     assert.deepEqual(damageFormula("10d6 bludgeoning and 6d6 fire"), ["10d6", "6d6"]);
 });
 test("Drive: a failure goes straight, a critical failure also loses control", () => {
-    assert.deepEqual(R.driveResult("drive1", "success", 40), { feet: 40, turn: true, must: false, controlled: true });
-    assert.deepEqual(R.driveResult("drive1", "failure", 40), { feet: 40, turn: false, must: true, controlled: true });
+    assert.deepEqual(R.driveResult("drive1", "success", 40), { feet: 40, turn: true, must: false, controlled: true, collides: false });
+    assert.deepEqual(R.driveResult("drive1", "failure", 40), { feet: 40, turn: false, must: true, controlled: true, collides: false });
     assert.equal(R.driveResult("drive1", "criticalFailure", 40).controlled, false);
     assert.equal(R.driveResult("drive3", "success", 40).feet, 120); assert.equal(R.driveResult("drive3", "success", 40).turn, false);
-    assert.deepEqual(R.driveResult("runOver", "failure", 40), { feet: 40, turn: false, must: true, controlled: false, collides: false });
+    assert.deepEqual(R.driveResult("runOver", "failure", 40), { feet: 40, turn: false, must: true, controlled: false, collides: true });
 });
 test("a moving vehicle nobody drives runs away, 10 feet less each round until it stops", () => {
     let s = R.nextRound(R.afterDrive(R.newState(), "drive1", R.driveResult("drive1", "success", 30), 30));
@@ -56,4 +56,16 @@ test("steering: every route ends at its target, turning within the limit, from a
 });
 test("a straight move may skew 45 degrees", () => {
     assert.equal(straightTo({ x: 0, y: 0, heading: 90 }, { x: 10, y: 10 }).ok, true); assert.equal(straightTo({ x: 0, y: 0, heading: 90 }, { x: 10, y: 11 }).ok, false);
+});
+test("Stop leaves the move action and the attack penalty alone", () => {
+    const drove = R.afterDrive(R.newState(), "drive2", R.driveResult("drive2", "success", 30), 60), stopped = R.stop(drove);
+    assert.equal(R.attackPenalty(stopped), -4); assert.equal(R.runsAway(R.nextRound(stopped)), false);
+    const next = R.stop(R.nextRound(R.afterDrive(R.newState(), "drive1", R.driveResult("drive1", "success", 30), 30)));
+    assert.equal(R.canDrive(next), true); assert.equal(R.attackPenalty(next), -2); assert.equal(R.attackPenalty(R.nextRound(next)), 0);
+});
+test("an uncontrolled vehicle needs Take Control before Drive or Stop, and collides as it goes", () => {
+    const lost = R.driveResult("drive1", "criticalFailure", 30), s = R.nextRound(R.afterDrive(R.newState(), "drive1", lost, 30));
+    assert.equal(lost.collides, true); assert.equal(R.canDrive(s), false); assert.equal(R.canStop(s), false);
+    const failed = R.takeControl(s, "p", "failure"), held = R.takeControl(s, "p", "success");
+    assert.equal(R.canDrive(failed), false); assert.equal(R.canDrive(held), true); assert.equal(R.canStop(held), true); assert.equal(R.collisionDC(20, { broken: true }), 18);
 });
