@@ -50,3 +50,27 @@ with the latter applying a negative delta through recruit(). leadBase edits the
 description. For leadShare, leadCheck and leadIdea follow the journey screen
 contract with the leadership catalog and event id. Only share title and read.
 A windfall is granted before any optional checks.
+
+## campaign({state, level, statLabel?})
+
+Pass the full GM campaign replay and party level. This is a single GM window.
+The group and organization sections reuse the reputation and leadership actions
+above. The shell must check every request against the latest record. Pass only
+the campaign engine's publicView to players. Never send the rendered GM screen.
+
+| Action | Shell responsibility |
+|---|---|
+| campaignDays | Check that day still matches. Show the new day and any deadlines crossed, then confirm one days event. |
+| campaignHistory | Show the GM log with private reasons. Preview the effect of voiding an event before confirming it. |
+| campaignThread | Ask for title, optional deadline, read and gm text. Start hidden with a fresh id. |
+| campaignClose | Ask for optional read text for thread. Show who will see the outcome before recording it. |
+| campaignShow / campaignHide | Confirm target identity. Preview the public fields before showing. Send show with literal boolean true / false respectively. Hiding cannot retract a previous disclosure. |
+| campaignPoints | Confirm an absolute reputation correction for group, with a private reason. |
+| campaignFound | Ask for organization name, followers and optional base. Explain the fields players see. |
+| campaignNote | Send only gm from the private form. |
+| campaignShareNote | Open a separate blank composer and confirm read text. Never copy the private draft. |
+
+Use favor for reputationChange and reputationCustom, including disservices.
+Convert the optional ruinous flag with an explicit comparison to "true".
+Use the organization from campaign state for recruiting and base changes.
+Leadership prompts use party level for DCs. They do not advance the campaign.
