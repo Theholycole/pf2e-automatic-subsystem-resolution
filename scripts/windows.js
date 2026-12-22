@@ -11,32 +11,40 @@ const { ApplicationV2, DialogV2 } = foundry.applications.api;
 const namesOf = (ids) => Object.fromEntries(ids.map((id) => [id, game.actors.get(id)?.name ?? "Missing character"]));
 const number = (v) => (v === "" || v == null ? null : Number(v));
 const open = new Map();
+const valueOf = (el) => (el.type === "checkbox" ? el.checked : el.value);
+const buttonKey = (button) => JSON.stringify(Object.entries(button.dataset).sort());
 
 class SubsystemWindow extends ApplicationV2 {
     static DEFAULT_OPTIONS = { classes: ["pf2e-subsystem"], window: { resizable: true, icon: "fa-solid fa-flag-checkered" }, position: { width: 720, height: 760 } };
-    constructor(scene, options = {}) { super({ ...options, id: `${MODULE_ID}-${scene}` }); this.scene = scene; }
+    constructor(scene, options = {}) { super({ ...options, id: `${MODULE_ID}-${scene}` }); this.scene = scene; this.pending = new Set(); this.sent = new Map(); }
     async _renderHTML() { return this.html(); }
     // Redrawing keeps what's typed, the focus and the scroll position: another player's roll can redraw this window at any moment.
     _replaceHTML(html, content) {
         const held = {}, scroll = content.scrollTop, focus = content.contains(document.activeElement) ? document.activeElement.dataset.keep : null;
-        for (const el of content.querySelectorAll("[data-keep]")) held[el.dataset.keep] = el.type === "checkbox" ? el.checked : el.value;
+        for (const el of content.querySelectorAll("[data-keep]")) held[el.dataset.keep] = valueOf(el);
         content.innerHTML = html;
-        for (const el of content.querySelectorAll("[data-keep]")) if (el.dataset.keep in held && !this.drop?.has(el.dataset.keep)) { if (el.type === "checkbox") el.checked = held[el.dataset.keep]; else el.value = held[el.dataset.keep]; }
-        this.drop = null; content.scrollTop = scroll;
+        for (const el of content.querySelectorAll("[data-keep]")) if (el.dataset.keep in held && !(this.sent.has(el.dataset.keep) && this.sent.get(el.dataset.keep) === held[el.dataset.keep])) { if (el.type === "checkbox") el.checked = held[el.dataset.keep]; else el.value = held[el.dataset.keep]; }
+        this.sent.clear(); this.lock(); content.scrollTop = scroll;
         if (focus) content.querySelector(`[data-keep="${CSS.escape(focus)}"]`)?.focus();
     }
     async _onFirstRender(context, options) {
         await super._onFirstRender(context, options);
         this.element.addEventListener("click", (event) => { const button = event.target.closest("[data-do]"); if (button && this.element.contains(button)) { event.preventDefault(); this.press(button, event); } });
     }
+    // A button stays off while its request runs, even when a redraw replaces it.
+    lock() { for (const button of this.element.querySelectorAll("[data-do]")) if (this.pending.has(buttonKey(button))) button.disabled = true; }
     async press(button, event) {
-        if (button.disabled) return;
+        const key = buttonKey(button);
+        if (button.disabled || this.pending.has(key)) return;
         const { do: name, ...data } = button.dataset, box = button.closest("[data-form]");
-        const fields = Object.fromEntries([...(box?.querySelectorAll("[name]") ?? [])].map((el) => [el.name, el.type === "checkbox" ? el.checked : el.value]));
-        button.disabled = true;
+        const fields = Object.fromEntries([...(box?.querySelectorAll("[name]") ?? [])].map((el) => [el.name, valueOf(el)]));
+        const typed = [...(box?.querySelectorAll("[data-keep]") ?? [])].map((el) => [el.dataset.keep, valueOf(el)]);
+        this.pending.add(key); button.disabled = true;
         const ok = await attemptText(async () => { await this.act(name, { ...fields, ...data }, event); return true; });
-        button.disabled = false;
-        if (ok && box) { this.drop = new Set([...box.querySelectorAll("[data-keep]")].map((el) => el.dataset.keep)); this.render(); }
+        this.pending.delete(key);
+        for (const b of this.element?.querySelectorAll("[data-do]") ?? []) if (buttonKey(b) === key) b.disabled = false;
+        // Clears what was sent. Anything typed since then stays.
+        if (ok && typed.length && this.rendered) { for (const [k, v] of typed) this.sent.set(k, v); await this.render(); }
     }
     _onClose(options) { super._onClose(options); open.delete(this.scene); }
 }
