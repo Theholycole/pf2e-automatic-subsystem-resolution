@@ -48,7 +48,7 @@ const GM = {
         r.setup = setup;
     },
     attempt: (r, { id, actor, node, approach = null, degree, points, edge, messageId = null }) => {
-        if (points == null && !isDegree(degree)) refuse("An attempt needs a result.");
+        if (points == null ? !isDegree(degree) : !Number.isInteger(points)) refuse(points == null ? "An attempt needs a result." : "Points must be a whole number.");
         nodeOf(r, node); add(r, { id, type: "attempt", actor, node, approach, degree, points, edge, messageId });
     },
     // A reroll replaces the roll it came from, even in a later round.
@@ -60,7 +60,7 @@ const GM = {
     },
     discover: (r, { id, actor, node, approach = null, degree, messageId = null }) => { nodeOf(r, node); add(r, { id, type: "discover", actor, node, approach, degree, messageId }); },
     void: (r, { id, target }) => { if (!r.events.some((e) => e.id === target)) refuse("That entry is gone."); r.events.push({ id, type: "void", target }); },
-    round: (r, { id, pace }) => add(r, { id, type: "round", ...(pace == null ? {} : { pace }) }),
+    round: (r, { id, pace }) => { if (pace != null && !(Number.isInteger(pace) && pace >= 0)) refuse("The pace must be 0 or more."); add(r, { id, type: "round", ...(pace == null ? {} : { pace }) }); },
     adjust: (r, { id, track, node, actor, delta, reason = "" }) => { if (!Number.isInteger(delta)) refuse("Give a whole number."); add(r, { id, type: "adjust", track, node, actor, delta, reason }); },
     open: (r, { id, node, open = true }) => { nodeOf(r, node); add(r, { id, type: "open", node, open }); },
     edge: (r, { id, edge }) => add(r, { id, type: "edge", edge: { ...edge, id: edge.id ?? id } }),
@@ -80,11 +80,11 @@ const GM = {
         const p = r.proposals.find((x) => x.id === proposal && x.status === "waiting") ?? refuse("That idea was already answered.");
         const node = nodeOf(r, p.node);
         if (verdict === "roll") {
-            if (!stat || !dc) refuse("Choose a statistic and a DC.");
+            if (!stat || !dc || /^lore:\s*$/.test(stat)) refuse(stat && dc ? "Name the Lore." : "Choose a statistic and a DC.");
             const way = { id: `idea-${p.id}`, stat, label: label ?? p.text, dc, proposed: true, ...(save ? {} : { for: p.actor }) };
             try { approachDC(r.setup, stateOf(r), node, way); } catch { refuse("Set a DC."); }
             (node.approaches ??= []).push(way);
-        } else if (verdict === "points") add(r, { id, type: "attempt", actor: p.actor, node: p.node, approach: null, points });
+        } else if (verdict === "points") { if (!Number.isInteger(points)) refuse("Points must be a whole number."); add(r, { id, type: "attempt", actor: p.actor, node: p.node, approach: null, points }); }
         else if (verdict !== "decline") refuse("Choose what happens.");
         p.status = verdict === "decline" ? "declined" : "accepted"; p.answer = answer;
     }

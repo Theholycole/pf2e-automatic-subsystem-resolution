@@ -91,3 +91,7 @@ test("a hidden Discover option stays hidden, and voiding an idea's roll gives th
     r = run(r, "attempt", { id: "1", actor: "a", node: "n", approach: "idea-p", degree: "failure" }, gm); assert.equal(see().approaches.length, 1);
     r = run(r, "void", { id: "2", target: "1" }, gm); assert.equal(see().approaches.length, 2);
 });
+test("odd numbers and nameless Lores are refused", () => {
+    const r = run(live(setup()), "propose", { id: "p", actor: "a", node: "n", text: "x" }, ann);
+    for (const [name, args] of [["attempt", { id: "1", actor: "a", node: "n", points: 1.5 }], ["attempt", { id: "1", actor: "a", node: "n", points: NaN }], ["round", { id: "1", pace: NaN }], ["answer", { id: "1", proposal: "p", verdict: "points", points: NaN }], ["answer", { id: "1", proposal: "p", verdict: "roll", stat: "lore:", dc: { type: "level" } }]]) assert.throws(() => run(r, name, args, gm), /whole number|pace|Lore/);
+});
