@@ -162,7 +162,7 @@ The GM dashboard exposes groupCheck, editSetup and history for the host dialogs.
 
 ## Journey
 
-Travel, camping and hexploration use their own record, not a scene. `replay(setup, events)` in `src/journey/replay.js` rebuilds it. `setup` is `{ party: [{ id, speed, con }], hex: { terrain, travel?, road } }`, and `travel` is `open`, `difficult` or `greater`.
+Travel, camping and hexploration use their own record, not a scene. `replay(setup, events)` in `src/journey/replay.js` rebuilds it. `setup` is `{ party: [{ id, speed, con }], hex: { terrain, travel?, road, river } }`, and `travel` is `open`, `difficult` or `greater`. A river lowers the encounter DC like a road, but the GM sets its `travel`, since going upriver is harder than down.
 
 Events: `interval { minutes, assignments: [{ actor, activityId }], eventId? }`, `hex { activity: "travel|reconnoiter|individual" }` (one of the day's activities for the whole party), `march`, `enter { hex, force? }`, `map`, `day { rest? }`, `void { target }`.
 

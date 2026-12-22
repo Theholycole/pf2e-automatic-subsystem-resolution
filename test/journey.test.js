@@ -28,7 +28,7 @@ test("a party of Speed 10 needs two days for an activity, or one on a forced mar
     assert.equal(replay(setup(10), [ev("day"), ev("march"), travel(), ev("day")]).left, 1);
 });
 test("a forced march adds one Travel, allows nothing else, and tires a character past their Constitution", () => {
-    const day = replay(setup(), [ev("march"), travel(), ev("hex", { activity: "individual" }), travel(), travel()]);
+    const day = replay(setup(25, { terrain: "forest" }), [ev("march"), travel(), ev("hex", { activity: "individual" }), travel(), travel()]);
     assert.equal(day.progress, 2); assert.equal(day.ignored.length, 2);
     const two = [ev("march"), ev("day"), ev("march"), ev("day")], s = replay(setup(), two);
     assert.deepEqual(s.party.map((m) => m.fatigued), [true, false]); assert.equal(replay(setup(), [...two, ev("march")]).ignored.length, 1);
@@ -40,9 +40,14 @@ test("a hex is entered after it's crossed, and mapped after Reconnoiter", () => 
     assert.equal(replay(setup(60, { terrain: "plains" }), [travel(), ev("enter", { hex: { terrain: "swamp" } })]).cost, 3);
 });
 test("random encounters: roads, flying and a natural 20", () => {
-    assert.equal(R.encounterDC("forest", { road: true }), 12); assert.equal(R.encounterDC("plains", { flying: true }), 15);
+    assert.equal(R.encounterDC("forest", { road: true }), 12); assert.equal(R.encounterDC("forest", { river: true, road: true }), 12); assert.equal(R.encounterDC("plains", { flying: true }), 15);
     assert.deepEqual([11, 12, 19, 20].map((d) => R.encounters(d, 12)), [0, 1, 1, 2]); assert.deepEqual([5, 6, 8].map(R.encounterKind), ["harmless", "hazard", "creature"]);
 });
 test("simultaneous activities move the clock once", () => {
     assert.equal(replay(setup(), [ev("interval", { minutes: 10, assignments: [{ actor: "a", activityId: "x" }, { actor: "b", activityId: "y" }] })]).minutes, 10);
+});
+test("a day with a march or an activity isn't a day of rest, and travel stops at the hex's edge", () => {
+    for (const first of [ev("march"), travel()]) { const s = replay(setup(), [first, ev("day", { rest: true })]); assert.equal(s.day, 1); assert.equal(s.ignored.length, 1); }
+    const far = replay(setup(60), [travel(), travel()]); assert.equal(far.progress, 1); assert.equal(far.left, 3);
+    assert.equal(replay(setup(60), [travel(), ev("enter", { hex: { terrain: "plains" } }), travel()]).left, 2);
 });

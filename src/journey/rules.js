@@ -22,6 +22,6 @@ export const activitiesPerDay = (speed) => (speed <= 0 ? 0 : speed <= 10 ? 0.5 :
 export const safeMarchDays = (con) => Math.max(1, con);
 
 // The flat check at the start of a hexploration day.
-export const encounterDC = (terrain, { road = false, flying = false } = {}) => TERRAIN[terrain].encounter - (road ? 2 : 0) + (flying ? 3 : 0);
+export const encounterDC = (terrain, { road = false, river = false, flying = false } = {}) => TERRAIN[terrain].encounter - (road || river ? 2 : 0) + (flying ? 3 : 0);
 export const encounters = (die, dc) => ({ criticalSuccess: 2, success: 1 })[degreeOf({ total: die, die, dc })] ?? 0;
 export const encounterKind = (d10) => (d10 <= 5 ? "harmless" : d10 <= 7 ? "hazard" : "creature");

@@ -1,5 +1,5 @@
 // A journey's state, rebuilt from its events like a scene's: { hex, day, minutes, left, progress, scouted, ... }.
-// setup: { party: [{ id, speed, con }], hex: { terrain, travel?, road } }
+// setup: { party: [{ id, speed, con }], hex: { terrain, travel?, road, river } }
 import { activitiesPerDay, crossing, safeMarchDays, slowest, TERRAIN } from "./rules.js";
 
 const travelOf = (hex) => hex.travel ?? TERRAIN[hex.terrain].travel;
@@ -13,6 +13,7 @@ const APPLY = {
         if (s.marching && e.activity !== "travel") refuse("On a forced march the party can only Travel.");
         if (s.left < 1) refuse("The party has no hexploration activities left today.");
         if (e.activity === "travel") {
+            if (s.arrived) refuse("The party has crossed this hex. Enter the next one first.");
             s.progress += 1;
             if (s.progress >= crossing(travelOf(s.hex), s.hex)) s.arrived = true;
         } else if (e.activity === "reconnoiter") {
@@ -34,7 +35,9 @@ const APPLY = {
         s.marching = true; s.held = s.perDay < 1 ? Math.max(0, s.left - s.perDay) : 0; // the march uses up today's half
         s.left = s.perDay < 1 ? 1 : s.left + 1;
     },
+    // rest: the whole day was downtime spent resting.
     day(s, e) {
+        if (e.rest && (s.marching || s.acted)) refuse("The party has already traveled or explored today, so this isn't a full day of rest.");
         for (const m of s.party) {
             if (e.rest) { m.marched = 0; m.fatigued = false; continue; }
             if (s.marching && ++m.marched > safeMarchDays(m.con)) m.fatigued = true;
