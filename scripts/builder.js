@@ -27,28 +27,28 @@ class BuilderWindow extends SubsystemWindow {
         const record = sceneId ? readScene(sceneId) : null, own = members();
         const party = own.map((a) => a.id);
         this.saved = sceneId; this.setup = record?.setup ?? null; this.notes = []; this.edited = !!record; this.view = { name: "main" };
-        this.options = record ? { ...record.setup.builder, title: record.setup.builder?.customTitle ?? "", party: record.setup.party, level: record.setup.level } : { party, partySize: party.length || 4, level: partyLevel(own), title: "" };
+        this.choices = record ? { ...record.setup.builder, title: record.setup.builder?.customTitle ?? "", party: record.setup.party, level: record.setup.level } : { party, partySize: party.length || 4, level: partyLevel(own), title: "" };
     }
     get title() { return "Encounter builder"; }
     html() {
         const v = this.view, setup = this.setup;
         if (v.name === "node") return nodeEditor({ node: v.item, system: setup.system, errors: v.errors, statLabel });
         if (v.name === "setup") return setupEditor({ setup: v.item, roster: roster(), errors: v.errors });
-        if (v.name === "library") return libraryBrowser({ entries: this.entries(), place: this.options.place ?? "urban", canAdd: !!setup, used: setup?.nodes.map((n) => n.entryId) ?? [], statLabel });
-        return builder({ options: this.options, setup, notes: this.notes, preparing: true, statLabel, roster: roster() });
+        if (v.name === "library") return libraryBrowser({ entries: this.entries(), place: this.choices.place ?? "urban", canAdd: !!setup, used: setup?.nodes.map((n) => n.entryId) ?? [], statLabel });
+        return builder({ options: this.choices, setup, notes: this.notes, preparing: true, statLabel, roster: roster() });
     }
-    entries() { const { system = "chase", place = "urban" } = this.options, as = system === "diminishing" ? "custom" : system; return library.filter((e) => e.places.includes(place) && e.systems.includes(as)); }
+    entries() { const { system = "chase", place = "urban" } = this.choices, as = system === "diminishing" ? "custom" : system; return library.filter((e) => e.places.includes(place) && e.systems.includes(as)); }
     go(name, item) { this.view = { name, item }; return this.render(); }
     // What the generation fields say. Blank numbers fall back to the builder's own suggestion.
     readOptions(d) {
-        const next = { ...this.options };
+        const next = { ...this.choices };
         for (const k of ["title", "system", "place", "length", "difficulty", "chaseKind"]) if (k in d) next[k] = d[k];
         for (const k of ["level", "partySize", "count"]) if (k in d) { if (d[k] === "" || d[k] == null) delete next[k]; else next[k] = Number(d[k]); }
         const picked = Object.keys(d).filter((k) => k.startsWith("party."));
         if (picked.length) next.party = picked.filter((k) => d[k]).map((k) => k.slice(6));
         // The party's level follows whoever is picked. A character without a usable level leaves the level alone.
         if (next.party?.length) { next.partySize = next.party.length; try { next.level = rosterOptions(roster().filter((x) => next.party.includes(x.id))).level ?? next.level; } catch { /* keep it */ } }
-        this.options = next;
+        this.choices = next;
     }
     checked(setup) { const errors = validateSetup(setup); if (errors.length) throw new Refused(errors[0].text); return setup; }
     async act(name, d) {
@@ -59,7 +59,7 @@ class BuilderWindow extends SubsystemWindow {
             generate: async () => {
                 this.readOptions(d);
                 if (this.edited && !(await sure("Generate again", "This replaces the scene you've edited. Continue?"))) return;
-                try { const made = generate(this.options, library); this.setup = made.setup; this.notes = made.notes; this.edited = false; } catch (error) { throw error instanceof RangeError ? new Refused(error.message) : error; }
+                try { const made = generate(this.choices, library); this.setup = made.setup; this.notes = made.notes; this.edited = false; } catch (error) { throw error instanceof RangeError ? new Refused(error.message) : error; }
             },
             library: () => { this.readOptions(d); this.view = { name: "library" }; },
             editNode: () => { this.view = { name: "node", item: structuredClone(built().nodes.find((n) => n.id === d.node)) }; },
@@ -73,14 +73,14 @@ class BuilderWindow extends SubsystemWindow {
                 v.item = node; this.setup = this.checked({ ...this.setup, nodes }); this.edited = true; this.view = { name: "main" };
             },
             deleteNode: () => { this.setup = { ...this.setup, nodes: this.setup.nodes.filter((n) => n.id !== v.item.id), thresholds: this.setup.thresholds.map((t) => (t.source === v.item.id ? { ...t, source: null } : t)) }; this.edited = true; this.view = { name: "main" }; },
-            doneSetup: () => { const next = readSetup(d, v.item); v.item = next; this.setup = this.checked(next); this.options = { ...this.options, party: next.party, level: next.level }; this.edited = true; this.view = { name: "main" }; },
+            doneSetup: () => { const next = readSetup(d, v.item); v.item = next; this.setup = this.checked(next); this.choices = { ...this.choices, party: next.party, level: next.level }; this.edited = true; this.view = { name: "main" }; },
             blank: () => {
                 const id = freshId(built().nodes, "own"), kind = { influence: "npc", research: "source" }[this.setup.system] ?? "obstacle";
                 this.view = { name: "node", item: { id, kind, title: "", read: "", gm: "", mode: "group", need: this.setup.system === "chase" || this.setup.system === "infiltration" ? Math.max(1, this.setup.party.length - 1) : null, ...(kind === "source" ? { max: 5 } : {}), approaches: [{ id: "a0", stat: "athletics", label: "", dc: { type: "level", adjust: "standard" } }], ...(kind === "npc" ? { discover: [{ id: "d0", stat: "perception", label: "", dc: { type: "level", adjust: "standard" } }], thresholds: [], facts: [] } : {}) } };
             },
             addEntry: () => {
                 const e = library.find((x) => x.id === d.entry), id = freshId(built().nodes, "add"), ways = (list, p) => list.map((w, i) => ({ id: p + i, stat: w.stat, label: w.label, dc: { type: "level", adjust: w.adjust } }));
-                const size = this.setup.party.length || this.options.partySize || 4;
+                const size = this.setup.party.length || this.choices.partySize || 4;
                 const node = { id, entryId: e.id, kind: e.kind, title: e.title, read: e.read, gm: e.gm, creative: [...e.creative], fail: e.fail, reveal: e.reveal ?? "", mode: "group", approaches: ways(e.approaches, "a"), thresholds: [], facts: (e.facts ?? []).map((f, i) => ({ ...f, id: `${id}-f${i}` })) };
                 if (e.kind === "npc") node.discover = ways(e.discover, "d"); else if (e.kind === "source") node.max = Math.max(2, size); else if (e.kind === "complication" || e.kind === "opportunity") node.locked = true; else if (["chase", "infiltration"].includes(this.setup.system)) node.need = Math.max(1, size - 1);
                 this.view = { name: "node", item: node };
