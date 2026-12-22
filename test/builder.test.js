@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generate, reroll } from "../src/builder/index.js";
+import { fromLibrary, generate, reroll } from "../src/builder/index.js";
 import { places, library } from "../src/content/index.js";
 import { stateOf, newRecord, run, waiting } from "../src/engine/commands.js";
 import { approachDC, validateSetup } from "../src/engine/scene.js";
@@ -72,4 +72,12 @@ test("fixed RNG reproduces, refuses invalid drafts, and never replaces a live re
     assert.throws(()=>build("chase",{count:12}));
     assert.throws(()=>build("research",{level:0}));
     assert.throws(()=>build("custom",{party:["a","a"]}));
+});
+
+test("a library entry joins a scene the way a generated one does", () => {
+    const { setup } = generate({ system: "influence", party: ["a","b","c","d"], length: "short", difficulty: "hard", place: "court" });
+    const entry = library.find(e => e.kind === "npc" && e.places.includes("court") && !setup.nodes.some(n => n.entryId === e.id));
+    const node = fromLibrary(entry, setup);
+    assert.equal(node.thresholds.length, 2); assert.equal(node.approaches[0].dc.modifier, 2); assert.ok(!setup.nodes.some(n => n.id === node.id));
+    assert.deepEqual(validateSetup({ ...setup, nodes: [...setup.nodes, node] }), []);
 });

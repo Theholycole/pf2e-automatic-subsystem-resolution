@@ -5,7 +5,7 @@ import { allScenes, entryOf, readScene } from "./store.js";
 import { postCheck } from "./checks.js";
 import { statLabel } from "./rolls.js";
 import { SubsystemWindow, extras, openScene, setListWindow } from "./windows.js";
-import { generate, reroll } from "../src/builder/index.js";
+import { fromLibrary, generate, reroll } from "../src/builder/index.js";
 import { rosterOptions } from "../src/builder/roster.js";
 import { library } from "../src/content/index.js";
 import { builder } from "../src/ui/index.js";
@@ -30,6 +30,12 @@ class BuilderWindow extends SubsystemWindow {
         this.choices = record ? { ...record.setup.builder, title: record.setup.builder?.customTitle ?? "", party: record.setup.party, level: record.setup.level } : { party, partySize: party.length || 4, level: partyLevel(own), title: "" };
     }
     get title() { return "Encounter builder"; }
+    // Picking characters, or another kind of scene, changes what the form shows.
+    async _onFirstRender(context, options) {
+        await super._onFirstRender(context, options);
+        this.element.addEventListener("change", (event) => { if (this.view.name === "main" && (event.target.name?.startsWith("party.") || ["system", "chaseKind"].includes(event.target.name))) this.render(); });
+    }
+    absorb(d) { const v = this.view; if (v.name === "main") this.readOptions(d); else if (v.name === "node") v.item = readNode(d, v.item); else if (v.name === "setup") v.item = readSetup(d, v.item); }
     html() {
         const v = this.view, setup = this.setup;
         if (v.name === "node") return nodeEditor({ node: v.item, system: setup.system, errors: v.errors, statLabel });
@@ -53,11 +59,11 @@ class BuilderWindow extends SubsystemWindow {
     checked(setup) { const errors = validateSetup(setup); if (errors.length) throw new Refused(errors[0].text); return setup; }
     async act(name, d) {
         const v = this.view, editing = v.name === "node" || v.name === "setup";
-        const absorb = () => { v.item = v.name === "node" ? readNode(d, v.item) : readSetup(d, v.item); };
         const built = () => this.setup ?? (() => { throw new Refused("Generate a scene first."); })();
         const actions = {
             generate: async () => {
                 this.readOptions(d);
+                if (roster().length && !this.choices.party?.length) throw new Refused("Choose at least one character.");
                 if (this.edited && !(await sure("Generate again", "This replaces the scene you've edited. Continue?"))) return;
                 try { const made = generate(this.choices, library); this.setup = made.setup; this.notes = made.notes; this.edited = false; } catch (error) { throw error instanceof RangeError ? new Refused(error.message) : error; }
             },
@@ -65,12 +71,12 @@ class BuilderWindow extends SubsystemWindow {
             editNode: () => { this.view = { name: "node", item: structuredClone(built().nodes.find((n) => n.id === d.node)) }; },
             editSetup: () => { this.view = { name: "setup", item: structuredClone(built()) }; },
             replaceNode: () => { try { this.setup = reroll(built(), d.node, {}, library); this.edited = true; } catch (error) { throw new Refused(error.message); } },
-            add: () => { absorb(); v.item = addTo(v.item, d.list); }, remove: () => { absorb(); v.item = removeFrom(v.item, d.list, d.index); },
+            add: () => { this.absorb(d); v.item = addTo(v.item, d.list); }, remove: () => { this.absorb(d); v.item = removeFrom(v.item, d.list, d.index); },
             cancel: () => { this.view = { name: "main" }; },
             doneNode: () => {
                 const node = readNode(d, v.item), at = this.setup.nodes.findIndex((n) => n.id === node.id), nodes = [...this.setup.nodes];
                 if (at < 0) this.place(nodes, node); else nodes[at] = node;
-                v.item = node; this.setup = this.checked({ ...this.setup, nodes }); this.edited = true; this.view = { name: "main" };
+                v.item = node; this.setup = this.checked({ ...this.setup, nodes, ...(this.setup.builder ? { builder: { ...this.setup.builder, serial: Math.max(this.setup.builder.serial, Number(/^n(\d+)$/.exec(node.id)?.[1] ?? 0)) } } : {}) }); this.edited = true; this.view = { name: "main" };
             },
             deleteNode: () => { this.setup = { ...this.setup, nodes: this.setup.nodes.filter((n) => n.id !== v.item.id), thresholds: this.setup.thresholds.map((t) => (t.source === v.item.id ? { ...t, source: null } : t)) }; this.edited = true; this.view = { name: "main" }; },
             doneSetup: () => { const next = readSetup(d, v.item); v.item = next; this.setup = this.checked(next); this.choices = { ...this.choices, party: next.party, level: next.level }; this.edited = true; this.view = { name: "main" }; },
@@ -78,18 +84,13 @@ class BuilderWindow extends SubsystemWindow {
                 const id = freshId(built().nodes, "own"), kind = { influence: "npc", research: "source" }[this.setup.system] ?? "obstacle";
                 this.view = { name: "node", item: { id, kind, title: "", read: "", gm: "", mode: "group", need: this.setup.system === "chase" || this.setup.system === "infiltration" ? Math.max(1, this.setup.party.length - 1) : null, ...(kind === "source" ? { max: 5 } : {}), approaches: [{ id: "a0", stat: "athletics", label: "", dc: { type: "level", adjust: "standard" } }], ...(kind === "npc" ? { discover: [{ id: "d0", stat: "perception", label: "", dc: { type: "level", adjust: "standard" } }], thresholds: [], facts: [] } : {}) } };
             },
-            addEntry: () => {
-                const e = library.find((x) => x.id === d.entry), id = freshId(built().nodes, "add"), ways = (list, p) => list.map((w, i) => ({ id: p + i, stat: w.stat, label: w.label, dc: { type: "level", adjust: w.adjust } }));
-                const size = this.setup.party.length || this.choices.partySize || 4;
-                const node = { id, entryId: e.id, kind: e.kind, title: e.title, read: e.read, gm: e.gm, creative: [...e.creative], fail: e.fail, reveal: e.reveal ?? "", mode: "group", approaches: ways(e.approaches, "a"), thresholds: [], facts: (e.facts ?? []).map((f, i) => ({ ...f, id: `${id}-f${i}` })) };
-                if (e.kind === "npc") node.discover = ways(e.discover, "d"); else if (e.kind === "source") node.max = Math.max(2, size); else if (e.kind === "complication" || e.kind === "opportunity") node.locked = true; else if (["chase", "infiltration"].includes(this.setup.system)) node.need = Math.max(1, size - 1);
-                this.view = { name: "node", item: node };
-            },
+            addEntry: () => { this.view = { name: "node", item: fromLibrary(library.find((x) => x.id === d.entry), built()) }; },
             saveDraft: async () => { await this.save(); ui.notifications.info("Scene saved. Only GMs can see it."); },
             start: async () => { this.warnRoster(); const id = await this.save(); await ask("live", { scene: id, on: true }); await this.close(); openScene(id); }
         };
         if (!Object.hasOwn(actions, name)) throw new Error(`No action ${name}`);
         await actions[name]();
+        this.current = true;
         if (this.rendered) await this.render();
         if (editing !== (this.view.name === "node" || this.view.name === "setup")) this.element?.querySelector(".window-content")?.scrollTo(0, 0);
     }
@@ -114,13 +115,14 @@ export function openBuilder(sceneId = null) {
 class EditWindow extends SubsystemWindow {
     constructor(scene, node) { super(`edit-${scene}`); this.target = scene; const { setup } = readScene(scene); this.node = node ?? null; this.item = structuredClone(node ? setup.nodes.find((n) => n.id === node) : setup); this.errors = []; }
     get title() { return this.node ? "Edit challenge" : "Scene rules"; }
+    absorb(d) { this.item = this.node ? readNode(d, this.item) : readSetup(d, this.item); }
     html() { return this.node ? nodeEditor({ node: this.item, system: readScene(this.target).setup.system, errors: this.errors, statLabel }) : setupEditor({ setup: this.item, roster: roster(), errors: this.errors }); }
     async act(name, d) {
         if (name === "cancel") return this.close();
         const { setup } = readScene(this.target) ?? {};
         if (!setup) throw new Refused("That scene is gone.");
         if (name === "deleteNode") { await ask("edit", { scene: this.target, setup: { ...setup, nodes: setup.nodes.filter((n) => n.id !== this.node) } }); return this.close(); }
-        this.item = this.node ? readNode(d, this.item) : readSetup(d, this.item);
+        this.absorb(d);
         if (name === "add") this.item = addTo(this.item, d.list);
         else if (name === "remove") this.item = removeFrom(this.item, d.list, d.index);
         else if (name === "doneNode" || name === "doneSetup") {
@@ -128,6 +130,7 @@ class EditWindow extends SubsystemWindow {
             await ask("edit", { scene: this.target, setup: this.node ? { ...setup, nodes: setup.nodes.map((n) => (n.id === this.node ? this.item : n)) } : { ...this.item, nodes: setup.nodes } });
             return this.close();
         } else throw new Error(`No action ${name}`);
+        this.current = true;
         await this.render();
     }
 }
@@ -137,6 +140,7 @@ extras.groupCheck = () => openCheckForm();
 class CheckWindow extends SubsystemWindow {
     constructor() { super("group-check"); this.stats = 1; this.values = {}; this.errors = []; }
     get title() { return "Group check"; }
+    absorb(d) { this.values = d; }
     // The party, plus whatever tokens are selected. A selected token stands for itself, so copies of one creature roll apart.
     get people() {
         const list = new Map(members().map((a) => [a.uuid, { id: a.uuid, name: a.name, on: true }]));
@@ -151,6 +155,7 @@ class CheckWindow extends SubsystemWindow {
             const { spec, errors } = readCheck(d); this.errors = errors;
             if (!errors.length) { await postCheck(spec); await this.close(); return; }
         } else throw new Error(`No action ${name}`);
+        this.current = true;
         await this.render();
     }
 }

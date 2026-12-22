@@ -38,3 +38,11 @@ test("the group check form says what's missing", () => {
     assert.deepEqual(readCheck({ ...f, mode: "opposed" }).errors, ["Put someone on each side."]);
     assert.deepEqual(readCheck({ ...f, mode: "lead", "way.0.stat": "lore", "way.0.type": "fixed" }).errors.length, 3);
 });
+test("an unnamed Lore stays a Lore, and the successes needed fit the group", () => {
+    const people = [{ id: "a", name: "A", on: true }, { id: "b", name: "B", on: true }];
+    const f = { ...fieldsOf(checkForm({ people, level: 4 })), "way.0.stat": "lore", mode: "majority", needed: "3" };
+    assert.deepEqual(readCheck(f).errors, ["Name the Lore.", "Successes needed must be from 1 to 2."]);
+    assert.equal(fieldsOf(checkForm({ people, level: 4, values: f }))["way.0.stat"], "lore");
+    const n = readNode({ ...fieldsOf(nodeEditor({ node, system: "influence" })), "discover.0.stat": "lore" }, node);
+    assert.equal(validateSetup({ schema: 1, system: "influence", level: 1, party: [], nodes: [n] })[0].text, "Name the Lore");
+});

@@ -24,7 +24,7 @@ const statFields = (at, stat, label) => { const lore = stat?.startsWith("lore:")
 const dcFields = (at, dc) => pick(`${at}.type`, "DC from", dc.type, [["level", "Level"], ["simple", "Proficiency"], ["fixed", "A set number"]])
     + pick(`${at}.adjust`, "Adjustment", dc.adjust ?? "standard", Object.entries(ADJUST).map(([k, n]) => [k, `${words(k)}${n ? ` (${n > 0 ? "+" : "−"}${Math.abs(n)})` : ""}`]))
     + pick(`${at}.rank`, "Proficiency", dc.rank ?? "trained", Object.entries(SIMPLE_DC).map(([k, n]) => [k, `${words(k)} (${n})`])) + whole(`${at}.value`, "Set number", dc.value ?? "");
-const readStat = (f, at) => (f[`${at}.stat`] === "lore" ? (f[`${at}.lore`]?.trim() ? `lore:${f[`${at}.lore`].trim()}` : "") : f[`${at}.stat`]);
+const readStat = (f, at) => (f[`${at}.stat`] === "lore" ? `lore:${f[`${at}.lore`]?.trim() ?? ""}` : f[`${at}.stat`]);
 function readDC(f, at, old = {}) {
     const type = f[`${at}.type`], adjust = f[`${at}.adjust`], keep = old.modifier ? { modifier: old.modifier } : {};
     if (type === "fixed") return { type, value: int(f[`${at}.value`]) };
@@ -110,9 +110,11 @@ export function readCheck(f) {
     for (let i = 0; `way.${i}.stat` in f; i++) stats.push({ stat: readStat(f, `way.${i}`), dc: readDC(f, `way.${i}`) });
     const actors = Object.keys(f).filter((k) => k.startsWith("who.") && f[k]).map((k) => ({ id: k.slice(4), side: f[`other.${k.slice(4)}`] ? "b" : "a" }));
     if (!actors.length) errors.push("Choose at least one character.");
-    if (stats.some((s) => !s.stat)) errors.push("Name the Lore.");
+    if (stats.some((s) => !s.stat || s.stat === "lore:")) errors.push("Name the Lore.");
     if (stats.some((s) => s.dc.type === "fixed" && s.dc.value == null)) errors.push("Set the DC's number.");
     if (f.mode === "lead" && !actors.some((a) => a.id === f.lead)) errors.push("Choose a leader who is rolling.");
+    const needed = int(f.needed);
+    if (f.mode === "majority" && needed != null && !(Number.isInteger(needed) && needed >= 1 && needed <= actors.length)) errors.push(`Successes needed must be from 1 to ${actors.length || 1}.`);
     if (f.mode === "opposed" && new Set(actors.map((a) => a.side)).size < 2) errors.push("Put someone on each side.");
-    return { errors, spec: { title: f.title.trim(), mode: f.mode, level: int(f.level) ?? 1, needed: int(f.needed), lead: f.lead || null, secret: !!f.secret, showDC: !!f.showDC, actors, stats } };
+    return { errors, spec: { title: f.title.trim(), mode: f.mode, level: int(f.level) ?? 1, needed, lead: f.lead || null, secret: !!f.secret, showDC: !!f.showDC, actors, stats } };
 }

@@ -21,7 +21,13 @@ const buttonKey = (button) => JSON.stringify(Object.entries(button.dataset).sort
 export class SubsystemWindow extends ApplicationV2 {
     static DEFAULT_OPTIONS = { classes: ["pf2e-subsystem"], window: { resizable: true, icon: "fa-solid fa-flag-checkered" }, position: { width: 720, height: 760 } };
     constructor(scene, options = {}) { super({ ...options, id: `${MODULE_ID}-${scene}` }); this.scene = scene; this.pending = new Set(); this.sent = new Map(); }
-    async _renderHTML() { return this.html(); }
+    // An editor (one with absorb) takes in what's typed before a redraw it didn't ask for. After its own action it's already up to date.
+    async _renderHTML() {
+        if (this.absorb && !this.current && this.element?.querySelector("[data-form]")) this.absorb(this.typed());
+        this.current = false;
+        return this.html();
+    }
+    typed() { return Object.fromEntries([...this.element.querySelectorAll("[data-form] [name]")].map((el) => [el.name, valueOf(el)])); }
     // Redrawing keeps what's typed, the focus and the scroll position: another player's roll can redraw this window at any moment.
     _replaceHTML(html, content) {
         const held = {}, scroll = content.scrollTop, focus = content.contains(document.activeElement) ? document.activeElement.dataset.keep : null;

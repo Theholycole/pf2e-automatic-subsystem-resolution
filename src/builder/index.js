@@ -140,6 +140,15 @@ export function generate(options = {}, library = defaults, random = Math.random)
     return { setup: check(setup), notes };
 }
 
+// One library entry as a challenge for this scene, made the way generate() makes them.
+export function fromLibrary(entry, setup) {
+    const level = Math.max(1, Math.min(20, setup.level));
+    const opts = settings({ ...setup.builder, count: undefined, system: setup.system, level, party: setup.party, partySize: setup.party.length || setup.builder?.partySize });
+    let serial = setup.builder?.serial ?? setup.nodes.length;
+    do { serial++; } while (setup.nodes.some(n => n.id === "n" + serial));
+    return makeNode(entry, opts, serial, setup.nodes.filter(n => n.kind === entry.kind).length);
+}
+
 // A setup alone cannot prove that it hasn't gone live. The shell must also guard edit.
 export function reroll(setup, nodeId, options = {}, library = defaults, random = Math.random) {
     if (!setup.builder || !Number.isSafeInteger(setup.builder.serial) || options.live || options.events?.length || options.record?.live || options.record?.events?.length)

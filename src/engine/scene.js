@@ -24,10 +24,10 @@ export function validateSetup(setup) {
         if (!["group", "individual", undefined].includes(node.mode)) bad(`${at}.mode`, "Group or individual");
         if (setup.system === "chase" && !node.need) bad(`${at}.need`, "A chase obstacle needs Chase Points");
         const own = new Set();
-        for (const [j, way] of (node.approaches ?? []).entries()) {
+        for (const [j, way] of [...(node.approaches ?? []), ...(node.discover ?? [])].entries()) {
             if (!way.id || own.has(way.id)) bad(`${at}.approaches.${j}.id`, "Every approach needs its own id");
             own.add(way.id);
-            if (!way.stat) bad(`${at}.approaches.${j}.stat`, "Choose a statistic");
+            if (!way.stat || /^lore:\s*$/.test(way.stat)) bad(`${at}.approaches.${j}.stat`, way.stat ? "Name the Lore" : "Choose a statistic");
             try { resolveDC(way.dc ?? {}, { level: setup.level }); } catch { bad(`${at}.approaches.${j}.dc`, "Set a DC"); }
         }
     }

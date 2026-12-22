@@ -36,7 +36,7 @@ test("each entry offers distinct statistics, an easy route, GM prompts and legal
 
 test("all entries fit engine nodes and public projections omit private suggestions", () => {
     for (const e of library) for (const system of e.systems) {
-        const node = { ...e, need: system === "chase" ? 2 : null, approaches: e.approaches.map((a,i) => ({ ...a, id: String(i), dc: { type: "level", adjust: a.adjust } })) };
+        const node = { ...e, need: system === "chase" ? 2 : null, approaches: e.approaches.map((a,i) => ({ ...a, id: String(i), dc: { type: "level", adjust: a.adjust } })), ...(e.discover ? { discover: e.discover.map((a,i) => ({ ...a, id: "d" + i, dc: { type: "level", adjust: a.adjust } })) } : {}) };
         const setup = { schema: 1, system, level: 7, party: ["a"], nodes: [node], chase: { kind: "clock" } };
         assert.deepEqual(validateSetup(setup), []);
         const events = [];
