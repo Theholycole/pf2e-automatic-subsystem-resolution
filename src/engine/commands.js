@@ -2,6 +2,7 @@
 import { SYSTEMS } from "./systems.js";
 import { SCHEMA, approachDC, blockedBy, replay, validateSetup } from "./scene.js";
 import { isDegree } from "./degree.js";
+import { spent } from "./project.js";
 
 export class Refused extends Error {}
 const refuse = (text) => { throw new Refused(text); };
@@ -39,7 +40,13 @@ const revealThreshold = (r, key) => {
 
 const GM = {
     live: (r, { on = true }) => { r.live = on; },
-    edit: (r, { setup }) => { const errors = validateSetup(setup); if (errors.length) refuse(errors[0].text); r.setup = setup; },
+    // Once something has happened, challenges can be edited or added, but not swapped out from under their rolls.
+    edit: (r, { setup }) => {
+        const kept = new Set(setup?.nodes?.map((n) => n.id)), used = new Set(r.events.map((e) => e.node).filter(Boolean));
+        if (r.setup.nodes.some((n) => used.has(n.id) && !kept.has(n.id))) refuse("Someone has already acted on that challenge, so it can't be removed.");
+        const errors = validateSetup(setup); if (errors.length) refuse(errors[0].text);
+        r.setup = setup;
+    },
     attempt: (r, { id, actor, node, approach = null, degree, points, edge, messageId = null }) => {
         if (points == null && !isDegree(degree)) refuse("An attempt needs a result.");
         nodeOf(r, node); add(r, { id, type: "attempt", actor, node, approach, degree, points, edge, messageId });
@@ -118,11 +125,13 @@ export function rollFor(record, { actor, node: nodeId, approach }, by) {
         const known = way.for ? way.for === actor : !way.hidden || record.shown.approaches.includes(`${node.id}:${way.id}`);
         if (!seen || !known) refuse("That option isn't available.");
     }
+    if (way.for && spent(record).has(way.id)) refuse("That idea has been used.");
     if (state.nodes[node.id].done) refuse("That's already done.");
     if (!state.nodes[node.id].open) refuse("Open that challenge first.");
     if (state.chase && i !== state.chase.party) refuse("The group isn't at that obstacle.");
     const block = discover ? null : blockedBy(record.setup, state, actor, node.id);
-    if (block) refuse(`Deal with this first: ${block.title}.`);
+    // A player isn't told the name of a complication they can't see.
+    if (block) refuse(by.gm || !block.hidden || record.shown.nodes.includes(block.id) ? `Deal with this first: ${block.title}.` : "Something is in the way. Ask the GM.");
     if (system.onePerRound && !node.free && state.acted[actor]) refuse("That character has already acted this round.");
     return { scene: record.id, actor, node: node.id, approach: way.id, stat: way.stat, title: node.title, label: way.label ?? "", secret: discover || !!way.secret, discover, dc: { value: approachDC(record.setup, state, node, way), visible: !!record.setup.show?.dcs } };
 }

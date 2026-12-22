@@ -1,13 +1,18 @@
-// The players' copy of a scene. Built from an allow list: a field that isn't named here never leaves the GM's client.
 import { SYSTEMS } from "./systems.js";
 import { approachDC } from "./scene.js";
 
+// The approaches rolled so far. Voiding a roll gives an idea back.
+export function spent({ events = [] }) {
+    const gone = new Set(events.filter((e) => e.type === "void").map((e) => e.target));
+    return new Set(events.filter((e) => e.approach && !gone.has(e.id)).map((e) => e.approach));
+}
+
+// The players' copy of a scene. Built from an allow list: a field that isn't named here never leaves the GM's client.
 // actors: the ids of the actors this viewer plays; an approach the GM allowed for one character shows only to its player.
 export function publicView(record, { actors = [] } = {}) {
     const { setup, state, shown = {} } = record, see = setup.show ?? {}, system = SYSTEMS[setup.system];
     const index = state.chase?.party;
-    // An idea is used once. Voiding its roll gives it back.
-    const gone = new Set((record.events ?? []).filter((e) => e.type === "void").map((e) => e.target)), used = new Set((record.events ?? []).filter((e) => e.approach && !gone.has(e.id)).map((e) => e.approach));
+    const used = spent(record);
     const nodes = setup.nodes.flatMap((node, i) => {
         const at = state.nodes[node.id];
         const visible = shown.nodes?.includes(node.id) || (at.open && !node.hidden && (!state.chase || i <= index));

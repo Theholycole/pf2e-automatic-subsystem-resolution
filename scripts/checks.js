@@ -83,6 +83,12 @@ async function onRoll(message) {
 export function startChecks() {
     Hooks.on("createChatMessage", (m) => { onRoll(m).catch((e) => console.error(MODULE_ID, e)); });
     Hooks.on("renderChatMessageHTML", (message, html) => {
+        const check = message.getFlag(MODULE_ID, CHECK_FLAG);
+        if (check?.secret && game.user.isGM) {
+            const note = document.createElement("p"), done = check.actors.filter((x) => check.results[x.id]);
+            note.className = "gm-only"; note.textContent = `Only GMs see this. ${verdictText(check, verdictOf(check))}. ${done.map((x) => `${x.name}: ${NAMES[check.results[x.id].degree]}`).join(", ")}`;
+            html.querySelector(".pf2e-subsystem-check")?.append(note);
+        }
         for (const button of html.querySelectorAll("[data-subsystem-roll]")) button.addEventListener("click", (event) => { rollCheck(message.id, button.dataset.subsystemRoll, { event }).catch((e) => console.error(MODULE_ID, e)); });
     });
 }

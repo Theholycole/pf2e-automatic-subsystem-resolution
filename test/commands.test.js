@@ -64,6 +64,7 @@ test("a chase takes only the current obstacle, and hides one the GM locked", () 
     assert.throws(() => run(live(s), "attempt", { id: "1", actor: "a", node: "2", degree: "success" }, gm), /right now/);
     assert.throws(() => rollFor(live(s), { actor: "a", node: "2", approach: "w" }, gm), /isn't at/);
     s.nodes[0].locked = true; const r = live(s); assert.equal(publicView({ ...r, state: stateOf(r) }).nodes.length, 0);
+    s.nodes[0].locked = false;
     const st = replay(s, [{ id: "g", type: "adjust", node: "1", delta: 1 }, { id: "1", type: "attempt", actor: "a", node: "0", degree: "success" }]);
     assert.equal(st.chase.party, 2);
 });
