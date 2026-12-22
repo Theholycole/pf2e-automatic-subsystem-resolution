@@ -67,17 +67,18 @@ export function replay(setup, events = []) {
     const credit = (id, delta, actor, event) => {
         const node = setup.nodes.find((n) => n.id === id), at = nodes[id];
         if (!node || !at) return;
+        // A research source's maximum counts points gained there, whoever gains them. Losing one later doesn't reopen it.
+        const gain = delta > 0 && node.max != null ? Math.min(delta, node.max - at.earned) : delta, scored = !["influence", "chase", "infiltration"].includes(setup.system);
         if (node.mode === "individual" && actor) {
-            const had = at.by[actor] ?? 0; at.by[actor] = Math.max(0, Math.min(node.need ?? Infinity, had + delta));
-            at.points += at.by[actor] - had; at.done = !!node.need && setup.party.every((p) => (at.by[p] ?? 0) >= node.need);
+            const had = at.by[actor] ?? 0; at.by[actor] = Math.max(0, Math.min(node.need ?? Infinity, had + gain));
+            const change = at.by[actor] - had; if (change > 0) at.earned += change;
+            at.points += change; at.done = (!!node.need && setup.party.every((p) => (at.by[p] ?? 0) >= node.need)) || (node.max != null && at.earned >= node.max);
+            if (scored) state.points = Math.max(setup.floor ?? 0, state.points + (gain > 0 ? change : gain));
         } else {
-            // A research source's maximum counts points gained there. Losing one later doesn't reopen it.
-            const gain = delta > 0 && node.max != null ? Math.min(delta, node.max - at.earned) : delta;
             if (gain > 0) at.earned += gain;
             at.points = Math.max(0, at.points + gain); if (node.need != null) { at.points = Math.min(node.need, at.points); at.done = at.done || at.points >= node.need; }
-            if (setup.system === "influence" || setup.system === "chase" || setup.system === "infiltration") delta = 0; else delta = gain;
             if (node.max != null && at.earned >= node.max) at.done = true;
-            state.points = Math.max(setup.floor ?? 0, state.points + delta);
+            if (scored) state.points = Math.max(setup.floor ?? 0, state.points + gain);
         }
         // An obstacle the GM finished early is passed as soon as the party gets there.
         if (state.chase && at.done && setup.nodes[state.chase.party]?.id === id) { while (nodes[setup.nodes[state.chase.party]?.id]?.done) state.chase.party += 1; endOfChase(event); }

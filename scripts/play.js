@@ -71,8 +71,8 @@ async function onSocket(data, senderId) {
         if (data.refused) held.reject(new Refused(data.refused)); else held.resolve(data.value);
     } else if (data?.kind === "views" && from.isGM && !game.user.isGM) {
         if (data.all) views.clear();
-        // On joining, only the newest running scene opens by itself. The list has the rest.
-        const newest = data.all ? data.list.findLast((v) => v.status === "running") : null;
+        // On joining, only the newest running scene with one of this player's characters opens by itself. The list has the rest.
+        const newest = data.all ? data.list.findLast((v) => v.status === "running" && v.party.some((a) => game.actors.get(a)?.isOwner)) : null;
         for (const v of data.list) { if (v.gone) views.delete(v.id); else views.set(v.id, v); changed(v.id, data.all && v !== newest); }
         if (data.all) changed(null);
     }

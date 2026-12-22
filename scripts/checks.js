@@ -8,11 +8,11 @@ import { readRoll, rollTagged, statLabel } from "./rolls.js";
 const NAMES = { criticalSuccess: "Critical success", success: "Success", failure: "Failure", criticalFailure: "Critical failure" };
 // Each participant is one actor by UUID, so two unlinked goblins from the same sheet roll apart. An actor's plain id works too.
 const actorOf = ({ uuid }) => { const found = game.actors.get(uuid) ?? fromUuidSync(uuid); return found?.documentName === "Token" ? found.actor : found?.documentName === "Actor" ? found : null; };
-// The name and presence players may know: the token's name when there is one, and nothing about a token they can't see.
+// The name and presence players may know: the token's name when there is one, and nothing about a token they can't see. A player's character under their own name is known to everyone; one in disguise isn't.
 function faceOf({ uuid }, actor) {
     const found = fromUuidSync(uuid), token = found?.documentName === "Token" ? found : actor.token ?? (actor.hasPlayerOwner ? null : actor.getActiveTokens?.(true, true)[0] ?? null);
-    const name = token?.name ?? actor.name, known = actor.hasPlayerOwner || (token?.playersCanSeeName ?? true);
-    return { name: known ? name : "Someone", gmName: name === actor.name ? name : `${name} (${actor.name})`, hidden: !!token?.hidden && !actor.hasPlayerOwner };
+    const name = token?.name ?? actor.name, known = (token?.playersCanSeeName ?? true) || (actor.hasPlayerOwner && name === actor.name);
+    return { name: known ? name : "Someone", gmName: name === actor.name ? name : `${name} (${actor.name})`, hidden: !!token?.hidden };
 }
 // A creature can hide, or be unmasked, while the card is up.
 const refreshed = (check) => { for (const a of check.actors) { const actor = actorOf(a); if (actor) Object.assign(a, faceOf({ uuid: a.face }, actor)); } return check; };
@@ -55,12 +55,14 @@ export async function postCheck(spec) {
 export async function rollCheck(messageId, index, { actors = null, event = null, skipDialog } = {}) {
     const check = foundry.utils.deepClone(game.messages.get(messageId)?.getFlag(MODULE_ID, CHECK_FLAG)), choice = check?.stats[Number(index)];
     if (!choice) return [];
+    // Only a GM's client records results.
+    if (!game.users.activeGM) { ui.notifications.warn("No GM is connected to record that. Roll when one is back."); return []; }
     const open = check.actors.filter((a) => !check.results[a.id] && actorOf(a)?.isOwner);
     const chosen = actors ? open.filter((a) => actors.some((x) => actorOf({ uuid: x })?.uuid === a.uuid)) : pickActors(open);
     if (!chosen.length) { ui.notifications.warn("None of your characters still needs to roll. A GM can select a token first."); return []; }
     const rolls = [];
-    refreshed(check);
-    for (const a of chosen) rolls.push(await rollTagged(actorOf(a), { stat: choice.stat, dc: { value: choice.dc, visible: check.showDC }, secret: check.secret, private: a.hidden, title: check.title, tag: ["check", messageId, a.id, String(index)], event, skipDialog }));
+    // Looked up again each time: someone may hide while the roll before is being made.
+    for (const a of chosen) { refreshed(check); rolls.push(await rollTagged(actorOf(a), { stat: choice.stat, dc: { value: choice.dc, visible: check.showDC }, secret: check.secret, private: a.hidden, title: check.title, tag: ["check", messageId, a.id, String(index)], event, skipDialog })); }
     return rolls;
 }
 // Selected tokens win. Otherwise a player's own character, or whatever single one is left.
@@ -86,7 +88,11 @@ async function onRoll(message) {
         if (!degree || choice?.dc !== dc) return;
         refreshed(check);
         check.results[actorId] = { degree, total: roll.total, stat: choice.stat, messageId: message.id };
-        await card.update({ content: cardHTML(check), flags: { [MODULE_ID]: { [CHECK_FLAG]: check } } });
+        let failed = null;
+        try { await card.update({ content: cardHTML(check), flags: { [MODULE_ID]: { [CHECK_FLAG]: check } } }); } catch (error) { failed = error; }
+        // Nothing is announced unless the card kept the result.
+        if (!foundry.utils.objectsEqual(card.getFlag(MODULE_ID, CHECK_FLAG)?.results ?? {}, check.results)) { ui.notifications.warn("Foundry didn't save that group check result. Roll it again."); if (failed) throw failed; return; }
+        if (failed) console.error(MODULE_ID, failed);
         // Told once, when the check closes. A later reroll changes the card, not that.
         if (!before && closedFor(check)) Hooks.callAll(`${MODULE_ID}.checkDone`, id, verdictOf(check));
     });

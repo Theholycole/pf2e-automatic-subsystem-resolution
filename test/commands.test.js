@@ -95,3 +95,15 @@ test("odd numbers and nameless Lores are refused", () => {
     const r = run(live(setup()), "propose", { id: "p", actor: "a", node: "n", text: "x" }, ann);
     for (const [name, args] of [["attempt", { id: "1", actor: "a", node: "n", points: 1.5 }], ["attempt", { id: "1", actor: "a", node: "n", points: NaN }], ["round", { id: "1", pace: NaN }], ["answer", { id: "1", proposal: "p", verdict: "points", points: NaN }], ["answer", { id: "1", proposal: "p", verdict: "roll", stat: "lore:", dc: { type: "level" } }]]) assert.throws(() => run(r, name, args, gm), /whole number|pace|Lore/);
 });
+test("each character's points at a research source reach the scene, up to what the source can give", () => {
+    let r = live(setup("research", { nodes: [{ id: "n", title: "Shelf", mode: "individual", max: 3, approaches: [{ id: "w", stat: "society", dc: { type: "fixed", value: 15 } }] }, { id: "m", title: "Desk", approaches: [] }] }));
+    r = run(r, "attempt", { id: "1", actor: "a", node: "n", approach: "w", degree: "criticalSuccess" }, gm); assert.equal(stateOf(r).points, 2); assert.equal(stateOf(r).nodes.n.earned, 2); assert.equal(stateOf(r).nodes.n.done, false);
+    r = run(r, "attempt", { id: "2", actor: "b", node: "n", approach: "w", degree: "criticalSuccess" }, gm); assert.equal(stateOf(r).points, 3); assert.deepEqual(stateOf(r).nodes.n.by, { a: 2, b: 1 }); assert.equal(stateOf(r).nodes.n.done, true);
+});
+test("ideas for a removed challenge stop counting against the player", () => {
+    let r = live(setup("influence")); const second = { ...r.setup.nodes[0], id: "z", title: "Duke" };
+    r = run(r, "edit", { setup: { ...r.setup, nodes: [...r.setup.nodes, second] } }, gm);
+    for (const id of ["1", "2", "3"]) r = run(r, "propose", { id, actor: "a", node: "z", text: "Try" }, ann);
+    r = run(r, "edit", { setup: { ...r.setup, nodes: r.setup.nodes.filter((n) => n.id !== "z") } }, gm); assert.ok(r.proposals.every((p) => p.status === "declined"));
+    r = run(r, "propose", { id: "4", actor: "a", node: "n", text: "Another" }, ann); assert.equal(r.proposals.at(-1).status, "waiting");
+});

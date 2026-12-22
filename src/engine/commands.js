@@ -47,6 +47,8 @@ const GM = {
         if (r.setup.nodes.some((n) => used.has(n.id) && !kept.has(n.id))) refuse("Someone has already acted on that challenge, so it can't be removed.");
         const errors = validateSetup(setup); if (errors.length) refuse(errors[0].text);
         r.setup = setup;
+        // Ideas for a removed challenge can't be answered any more, so they stop counting against the player.
+        for (const p of r.proposals) if (p.status === "waiting" && !kept.has(p.node)) Object.assign(p, { status: "declined", answer: "That challenge is gone." });
     },
     attempt: (r, { id, actor, node, approach = null, degree, points, edge, messageId = null }) => {
         if (points == null ? !isDegree(degree) : !Number.isInteger(points)) refuse(points == null ? "An attempt needs a result." : "Points must be a whole number.");
