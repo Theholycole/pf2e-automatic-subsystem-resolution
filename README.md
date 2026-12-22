@@ -21,6 +21,12 @@ For a vehicle or siege weapon, select its token and use the button beside it. Th
 
 The module doesn't change character sheets. Damage, saves and coins stay with PF2e's own buttons and the GM.
 
+## Install
+
+In Foundry, choose **Add-on Modules**, **Install Module**, and paste this manifest URL:
+
+`https://github.com/Theholycole/pf2e-automatic-subsystem-resolution/releases/latest/download/module.json`
+
 ## Needs
 
 Foundry VTT 14 and PF2e 8.5 or later. A GM has to be connected for players to roll or move anything.
@@ -29,4 +35,4 @@ Foundry VTT 14 and PF2e 8.5 or later. A GM has to be connected for players to ro
 
 Player windows get only what has been shared. Foundry can still send journal and token data to players' browsers even when nothing on screen shows it, so keep real secrets outside the world. See the [storage notes](docs/contract.md#hidden-information).
 
-For developers: [the working contract](docs/contract.md).
+MIT licensed (see [LICENSE](LICENSE)). For developers: [the working contract](docs/contract.md).

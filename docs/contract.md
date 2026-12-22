@@ -1,6 +1,6 @@
 # Working contract
 
-Cole asked for one module that helps a GM **build, prepare, run and resolve** subsystems (2026-12-22). This page is what both builders code against. Change it in the same commit as the code that needs the change.
+One module that helps a GM **build, prepare, run and resolve** subsystems. This page is what both builders code against. Change it in the same commit as the code that needs the change.
 
 ## Rules for the whole module
 
