@@ -21,6 +21,7 @@ Cole asked for one module that helps a GM **build, prepare, run and resolve** su
 | `src/builder/` | Turns a GM's choices plus the library into a setup | No |
 | `src/vehicles/` | Piloting, momentum, steering, reading vehicle text | No |
 | `src/journey/` | Clock, travel, hexploration day, random encounters | No |
+| `src/downtime/` | Shared days, work, rest, expenses, manual settlements and owner views | No |
 | `src/siege/` | Siege weapon statistics, loading, aiming, launching, misfires | No |
 | `src/duel/` | Combat and spellcasting duels | No |
 | `src/campaign/` | Reputation, and later leadership and campaign tracking | No |
@@ -170,3 +171,91 @@ Travel, camping and hexploration use their own record, not a scene. `replay(setu
 Events: `interval { minutes, assignments: [{ actor, activityId }], eventId? }`, `hex { activity: "travel|reconnoiter|individual" }` (one of the day's activities for the whole party), `march`, `enter { hex, force? }`, `map`, `day { rest? }`, `void { target }`.
 
 `src/content/exploration.js` exports `activities` and `events`. In both, `gm` is private text, and an event's approaches use the library's `{ stat, label, adjust }`.
+
+## Downtime
+
+Use `replay(setup, events)` from `src/downtime/replay.js`. The GM keeps the record.
+No actor, clock, chat or journal writes happen here. GM Core pp. 44–51 covers planning.
+The original `offers` in `src/content/downtime.js` are prompts. Copy one, give it a
+fresh project id and actor, and fill in missing terms such as rank or price before use.
+
+```js
+const setup = {
+    spanDays: 7,
+    party: [{ id: "PC1", level: 2, con: 1, missingHp: 6 }],
+    projects: [{
+        id: "mill", actor: "PC1", kind: "earn-income", title: "Repair the wheel",
+        read: "The mill reopens on Friday.", gm: "The owner wants a silent partner.",
+        days: 4, terms: { taskLevel: 1, rank: "trained", skill: "crafting" }
+    }]
+};
+const events = [
+    { id: "a", type: "schedule", project: "mill", days: 4 },
+    { id: "b", type: "advance", days: 4 }, // pauses after one day
+    { id: "c", type: "result", project: "mill", degree: "success" },
+    { id: "d", type: "advance", days: 3 }, // now day 5, 80 cp earned
+    { id: "e", type: "settle", item: "mill", by: "GM1" }
+];
+```
+
+Days are whole and start at 1. `day` is the next day available, ending at
+`spanDays + 1`. A party member has a unique id, level 1–20, Constitution modifier
+`con` and optional `missingHp` required for rest. Initial `projects` are optional.
+Invalid setup throws. Each event needs a unique string id and type. A refusal
+adds `{id, why}` to `ignored`. Authorize callers in the shell before replay.
+
+| Type | Other fields | Meaning |
+|---|---|---|
+| propose | actor, read | Owner suggests work. No time committed. |
+| project | data, proposal? | GM adds a project in the setup shape, optionally accepting that actor's open idea by event id. |
+| schedule | project, start?, days | Book consecutive days from start (default today). One commitment per character per day. |
+| pause | project | Release unworked days. Schedule again to resume the same terms. |
+| advance | days | Spend up to this many calendar days together, stopping at the first check or completion. Resolve all waiting projects before continuing. |
+| result | project, degree?, gm?, read? | Record the GM's result at a waiting milestone. Use the engine's four degree names. |
+| finish | project | End a rolled job early or pay a successful Craft project's outstanding balance. |
+| bill | actor, start, end, standard, period?, count?, creditCp?, priceCp? | The event id is the bill id. Cover elapsed days once per character. |
+| settle | item, by? | Confirm manual changes once, by completed project or bill id. |
+| void | target | Remove an earlier non-void event by id and replay its dependents. |
+
+### Work and costs
+
+All amounts are integer copper. `amountCp` is a signed net change. Positive means
+income. Projects carry `blocks: [{start,end}]` inclusive, `worked`, `length`
+(null for Craft), `status` (active, waiting or complete), `hp` and, when complete,
+`completed` (day). Project and bill ids share a namespace. `terms.dc` uses the
+engine DC shape. The resolved `targetDC` stays private.
+
+- **earn-income** (Player Core pp. 228–229). Set days and terms
+  `{skill, taskLevel, rank, dc?}`. Rank is trained, expert, master or legendary.
+  Default DC uses task level 0–20. Record a degree after day one. The same
+  `dailyCp` applies to every worked day including the first. Critical failure ends the job.
+- **craft** (pp. 236–237). Terms are `{rank, itemLevel?, priceCp, suppliedCp, formula?, dc?}`
+  for the whole batch. The GM verifies access, feats and equipment. Default item
+  level is 0 and sets the DC. Supply at least half, rounded up. Roll after two
+  working days, one with a formula. Additional work reduces `balanceCp` by the
+  crafter's income rate, one level higher on critical success. Stop at zero.
+  Failure returns `salvageCp`, losing 10% of materials on critical failure
+  rounded down to copper. Start a new project to retry.
+- **rest** (p. 440). One full day and night restores up to twice level times
+  Constitution modifier (minimum multiplier 1). Pause before advancing if interrupted.
+- **Guided work** uses days and optional `terms: {skill?, dc?, secret?}`.
+  Kinds are retrain, forgery, subsist, treat-disease, shopping, learn-a-spell and
+  personal-goal. At completion enter gm or read text, optionally a degree. Forgery
+  is always secret. Use guided work for secret checks. The GM handles shorter
+  activities within the day and any sheet effects.
+- **Living costs** (p. 295) are opt-in. Use subsistence, comfortable, fine or
+  extravagant with week, month or year and a count (default 1). Allow seven days
+  per week. The GM maps months and years to elapsed days. For partial periods use
+  custom with total priceCp. Deduct creditCp once for costs already covered.
+
+`settlements` keeps the original confirmed amounts and effects. Voiding the
+confirmation or changing its basis sets `review: true` for manual reconciliation.
+It never pays again. No automatic refunds or actor writes.
+
+### Owner copy
+
+Send only `publicView(state, ownedActorIds)` from `src/downtime/view.js` to a
+player. Resolve ownership on the GM side. With no ids it shares only the day and
+span. Owners see their proposals, schedule, titles, read text, shared result text,
+bills and non-secret amounts. Keep titles and read text player-safe. GM notes,
+terms, DCs, degrees, settlements, refusals and other characters stay private.
