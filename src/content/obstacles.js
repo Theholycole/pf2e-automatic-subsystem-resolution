@@ -119,3 +119,7 @@ obstacles.push(
         [["survival", "Read the direction of travel"], ["perception", "Compare the sounds beyond each bend"], ["acrobatics", "Squeeze through the narrow gap"]],
         "Look past the corner through a familiar’s eyes.", "The tempting branch doubles back.", "Give the narrow route a local shape such as stacked crates or split rock.")
 );
+obstacles.push(obstacle("any", "paint", "A trail of handprints", "tracks disguise",
+    "A glistening smear coats the way forward. Every touch leaves a bright green stain.",
+    [["crafting", "Neutralize the pigment"], ["acrobatics", "Balance on the dry edges"], ["survival", "Lay a false trail"]],
+    "Cover the surface with a spare cloak.", "Bright marks give away the route.", "Use local dye, sap or glowing slime."));

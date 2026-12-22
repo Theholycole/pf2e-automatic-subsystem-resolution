@@ -1,2 +1,105 @@
 .pf2e-subsystem-check ul { list-style: none; margin: 0; padding: 0; }
 .pf2e-subsystem-check li { display: flex; justify-content: space-between; gap: 0.5rem; }
+
+/* Subsystem windows. Keep the base Foundry type scale and do not style other sheets. */
+.pf2e-ss {
+    --ss-ink: #292723;
+    --ss-line: #c8bca7;
+    --ss-teal: #155654;
+    --ss-paper: #faf7ef;
+    --ss-accent: #7d3429;
+    container-type: inline-size;
+    color: var(--ss-ink);
+    background: #ede8dc;
+    padding: 14px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    text-shadow: none;
+    text-align: left;
+    color-scheme: light;
+}
+.pf2e-ss .ss-heading {
+    border-top: 3px solid #c99749;
+    background: #193f42;
+    padding: 12px 16px;
+    margin: -14px -14px 12px;
+    color: white;
+}
+.pf2e-ss .ss-heading span, .pf2e-ss h4 {
+    text-transform: uppercase;
+    font-weight: 700;
+    font-size: .8em;
+    letter-spacing: .11em;
+    color: #f4dba6;
+}
+.pf2e-ss h2, .pf2e-ss h3, .pf2e-ss h4 {
+    border: 0;
+    text-shadow: none;
+    color: var(--ss-accent);
+    margin: .7em 0 .35em;
+}
+.pf2e-ss h2 { font: 600 1.6em/1.16 Georgia, serif; color: white; margin: 4px 0; }
+.pf2e-ss h3 { font: 600 1.25em Georgia, serif; }
+.pf2e-ss p { margin: .4em 0; white-space: pre-line; }
+.pf2e-ss .ss-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.pf2e-ss .ss-panel {
+    background: var(--ss-paper);
+    padding: 10px 12px;
+    border: 1px solid var(--ss-line);
+    border-radius: 5px;
+    margin: 9px 0;
+}
+.pf2e-ss .ss-panel > h3 { margin-top: 2px; }
+.pf2e-ss .ss-prompt { border-inline-start: 4px solid #af6f23; }
+.pf2e-ss summary { cursor: pointer; color: var(--ss-accent); font-weight: bold; }
+.pf2e-ss .ss-private { padding: 9px 11px; background: #eee6d5; border-left: 3px solid #947343; }
+.pf2e-ss .ss-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    color: #174844;
+    background: #d8e7df;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: .9em;
+}
+.pf2e-ss button, .pf2e-ss input, .pf2e-ss select {
+    box-sizing: border-box;
+    color: var(--ss-ink);
+    background: #fffdf8;
+    border: 1px solid #928875;
+    border-radius: 4px;
+    height: auto;
+    min-height: 34px;
+    padding: 6px 9px;
+    line-height: 1.25;
+    font: inherit;
+    min-width: 0;
+    max-width: 100%;
+}
+.pf2e-ss button { cursor: pointer; white-space: normal; width: auto; text-wrap: wrap; }
+.pf2e-ss button.ss-primary { color: white; background: var(--ss-teal); border-color: var(--ss-teal); }
+.pf2e-ss button:hover { color: white; background: #7d3429; box-shadow: none; }
+.pf2e-ss :is(button, input, select, summary):focus-visible { outline: 3px solid #25797c; outline-offset: 2px; }
+.pf2e-ss .ss-fields, .pf2e-ss .ss-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%, 190px),1fr));
+    gap: 8px;
+    margin: 8px 0;
+}
+.pf2e-ss .ss-wide { grid-column: 1 / -1; }
+.pf2e-ss label { display: grid; gap: 4px; font-weight: 600; }
+.pf2e-ss :is(input,select) { width: 100%; font-weight: normal; }
+.pf2e-ss .ss-choices button { display: grid; text-align: left; align-content: start; gap: 3px; border-top: 3px solid var(--ss-teal); }
+.pf2e-ss .ss-choices button span { font-size: .96em; }
+.pf2e-ss .ss-ways { list-style: none; padding: 0; margin: 8px 0; }
+.pf2e-ss .ss-ways li { padding: 5px 0; border-top: 1px solid var(--ss-line); }
+.pf2e-ss [data-form] { margin-block: 10px; }
+.pf2e-ss textarea {
+    background: #fffdf8; color: var(--ss-ink); padding: 7px; font: inherit; font-weight: normal;
+    border: 1px solid #928875; border-radius: 4px; width: 100%; min-width: 0; box-sizing: border-box;
+}
+.pf2e-ss textarea:focus-visible { outline: 3px solid #25797c; outline-offset: 2px; }
+.pf2e-ss label.ss-check { display: flex; align-items: center; gap: 7px; margin-block: 6px; }
+.pf2e-ss .ss-check input { width: 18px; min-height: 18px; }
+.pf2e-ss .ss-row > label { min-width: 0; }
+.pf2e-ss textarea { margin-bottom: 5px; }

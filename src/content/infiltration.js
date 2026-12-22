@@ -1,8 +1,9 @@
 import { entry } from "./entries.js";
 
 function complication(place, id, title, themes, read, choices, creative, fail, trigger) {
-    return entry("complication", place, id, title, themes, read, choices, creative, fail,
-        "Trigger — " + trigger + " Resolve once for the affected PC before they continue. Use ordinary Awareness on failure.");
+    return { ...entry("complication", place, id, title, themes, read, choices, creative, fail,
+        "Trigger — " + trigger + " Resolve once for the affected PC before they continue. Use ordinary Awareness on failure."),
+        facts: [{ category: "trigger", text: trigger }] };
 }
 function opportunity(place, id, title, themes, read, choices, creative, fail, reward) {
     return entry("opportunity", place, id, title, themes, read, choices, creative, fail,
@@ -67,3 +68,13 @@ export const infiltration = [
         [["religion", "Offer a toast for the departed"], ["diplomacy", "Listen to an unfinished story"], ["occultism", "Read the memory in the cup"]],
         "Share a cherished memory of your own.", "The mourners turn to stare.", "learn a dead guard’s password and where it still works.")
 ];
+infiltration.push(
+    complication("any", "signal", "The overdue reply", "signals timing",
+        "A distant voice calls twice, then waits for an answer from your direction.",
+        [["performance", "Echo the cadence"], ["deception", "Feign a faulty signal"], ["stealth", "Slip out before the search"]],
+        "Relay the question to someone who knows the answer.", "The call comes again, much closer.", "A PC crosses a watch post."),
+    opportunity("any", "notice", "The changed watch", "signals duty",
+        "A runner has dropped a folded roster with one name crossed out.",
+        [["society", "Identify the vacancy"], ["perception", "Read the erased instructions"], ["deception", "Offer to cover the shift"]],
+        "Return the roster in exchange for a favor.", "The runner asks for identification.", "tell the party when the next patrol leaves.")
+);
