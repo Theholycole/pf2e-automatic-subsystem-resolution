@@ -1,4 +1,5 @@
 // Working a siege weapon: Load, Aim, Launch, misfires (Guns & Gears pp. 72-74 and 172-173). State is plain data; every function returns a new one.
+import { levelDC } from "../engine/dc.js";
 import { degreeOf } from "../engine/degree.js";
 
 const refuse = (why) => { throw new RangeError(why); };
@@ -37,20 +38,33 @@ export const payload = (w, s) => ({ ...w.launch, ...Object.assign({}, ...(w.more
 
 export const misfireRisk = (w, s) => w.powder && s.fouled;
 export const MISFIRE_DC = 5;
+// An explosion hits everyone near the weapon with its own damage, against the standard DC for its level.
+export const explosion = (w) => { const { damage, type } = w.launch ?? w.ram; return { damage, type, area: "30-foot emanation", dc: levelDC(w.level) }; };
 // die: the flat check, for a weapon at risk. { state, result: "launched" | "jammed" | "exploded", payload }. A jam also makes the attack a critical failure.
 export function launch(w, s, { die = null } = {}) {
     working(s);
-    if (w.kind === "mounted" && !s.aim) refuse("Aim the weapon first.");
+    if (!w.launch) refuse("This weapon is used to Ram, not Launched.");
+    if (!s.aim) refuse("Aim the weapon first.");
     if (!isLoaded(w, s)) refuse("The weapon isn't loaded.");
     if (s.launched) refuse("The weapon has already been launched this round.");
-    const shot = w.launch ? payload(w, s) : null;
+    return fire(w, s, die, payload(w, s), "launched");
+}
+// Ram with a portable weapon. Only the blasting ram has to be loaded. Its payload is the Strike's damage, before the crew's highest Strength modifier.
+export function ram(w, s, { die = null } = {}) {
+    working(s);
+    if (!w.ram) refuse("This weapon can't Ram.");
+    if (!isLoaded(w, s)) refuse("The weapon isn't loaded.");
+    return fire(w, s, die, { ...w.ram }, "rammed");
+}
+function fire(w, s, die, shot, done) {
+    const launched = s.launched || done === "launched";
     if (misfireRisk(w, s)) {
         if (!(Number.isInteger(die) && die >= 1 && die <= 20)) refuse("This weapon needs a flat check for a misfire.");
         const degree = degreeOf({ total: die, die, dc: MISFIRE_DC });
-        if (degree === "criticalFailure") return { state: { ...s, loads: 0, launched: true, destroyed: true }, result: "exploded", payload: shot };
-        if (degree === "failure") return { state: { ...s, loads: 0, launched: true, jam: w.load.actions }, result: "jammed", payload: shot };
+        if (degree === "criticalFailure") return { state: { ...s, loads: 0, launched, destroyed: true }, result: "exploded", payload: explosion(w) };
+        if (degree === "failure") return { state: { ...s, loads: 0, launched, jam: w.load.actions }, result: "jammed", payload: shot };
     }
-    return { state: { ...s, loads: 0, launched: true, used: true }, result: "launched", payload: shot };
+    return { state: { ...s, loads: 0, launched, used: true }, result: done, payload: shot };
 }
 export function clearJam(s, actions = 1) { if (!s.jam) refuse("The weapon isn't jammed."); return { ...s, jam: Math.max(0, s.jam - actions) }; }
 export const nextRound = (s) => ({ ...s, launched: false });

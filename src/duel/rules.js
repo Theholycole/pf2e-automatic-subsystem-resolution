@@ -17,7 +17,7 @@ export function newDuel({ kind, duelists, ends = ["knockout", "yield"], turns = 
     if (duelists?.length !== 2 || duelists[0] === duelists[1]) refuse("A duel needs two duelists.");
     if (!ends.length || ends.some((e) => !Object.hasOwn(ENDS, e))) refuse("Choose how the duel ends.");
     if (ends.includes("turns") && !(Number.isInteger(turns) && turns > 0)) refuse("Choose how many turns the duel lasts.");
-    return { kind, duelists: [...duelists], ends: [...ends], turns, terms, round: 1, rolls: {}, focus: {}, used: {}, over: null };
+    return { kind, duelists: [...duelists], ends: [...ends], turns, terms, round: 1, rolls: {}, focus: {}, first: null, over: null };
 }
 const mine = (duel, id) => { if (!duel.duelists.includes(id)) refuse("Only the duelists can do that."); if (duel.over) refuse("The duel is over."); };
 export const other = (duel, id) => duel.duelists.find((d) => d !== id);
@@ -32,13 +32,23 @@ export function rollInitiative(duel, id, { stat, total, trained }) {
     return { ...duel, rolls: { ...duel.rolls, [id]: { stat, total, trained: !!trained } }, focus };
 }
 export const ready = (duel) => duel.duelists.every((id) => duel.rolls[id]);
-// Who goes first, or null on a tie, which the GM settles as for any encounter. later: a duelist who won and chose to act second.
-export function order(duel, { later = null } = {}) {
-    if (!ready(duel)) return null;
-    const [a, b] = duel.duelists, d = duel.rolls[a].total - duel.rolls[b].total;
-    if (!d) return null;
-    const first = d > 0 ? a : b, second = other(duel, first);
-    return later === first ? [second, first] : [first, second];
+const winner = (duel) => { const [a, b] = duel.duelists, d = duel.rolls[a].total - duel.rolls[b].total; return d ? (d > 0 ? a : b) : null; };
+// Who goes first, or null on a tie the GM hasn't settled.
+export function order(duel) {
+    const first = ready(duel) ? duel.first ?? winner(duel) : null;
+    return first ? [first, other(duel, first)] : null;
+}
+// In a combat duel, whoever wins initiative can choose to act second this round.
+export function actSecond(duel, id) {
+    mine(duel, id);
+    if (!KINDS[duel.kind].everyRound) refuse("The order doesn't change in a spellcasting duel.");
+    if (!ready(duel) || winner(duel) !== id) refuse("Only the duelist who won initiative can choose to act second.");
+    return { ...duel, first: other(duel, id) };
+}
+export function settleTie(duel, first) {
+    mine(duel, first);
+    if (!ready(duel) || winner(duel)) refuse("Initiative isn't tied.");
+    return { ...duel, first };
 }
 // The dueling reaction a duelist has this round, and whether it's the stronger version against the other's choice.
 export function reaction(duel, id) {
@@ -56,7 +66,7 @@ export function changeFocus(duel, id, tradition, { trained }) {
 export function nextRound(duel) {
     if (duel.over) refuse("The duel is over.");
     if (!ready(duel)) refuse("Both duelists roll initiative first.");
-    return { ...duel, round: duel.round + 1, rolls: KINDS[duel.kind].everyRound ? {} : duel.rolls };
+    return { ...duel, round: duel.round + 1, ...(KINDS[duel.kind].everyRound ? { rolls: {}, first: null } : {}) };
 }
 // winner: null for a draw. why: one of ENDS, or "cheated".
 export function end(duel, { winner = null, why }) {
@@ -67,7 +77,7 @@ export function end(duel, { winner = null, why }) {
 }
 // What one duelist's player may see. The other's choice of statistic stays secret, and so does anything that gives it away.
 export function duelView(duel, id = null) {
-    const own = id && duel.rolls[id];
+    const own = duel.duelists.includes(id) && duel.rolls[id];
     return { kind: duel.kind, duelists: duel.duelists, ends: duel.ends, turns: duel.turns, terms: duel.terms, round: duel.round, over: duel.over, rolled: duel.duelists.filter((d) => duel.rolls[d]), order: order(duel),
         own: own ? { ...own, reaction: reaction({ ...duel, rolls: { [id]: own } }, id), focus: duel.focus[id] ?? null } : null };
 }

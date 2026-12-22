@@ -9,7 +9,10 @@ test("combat duels: each choice gives its reaction, stronger against the right o
     const d = both("combat", roll("intimidation", 20), roll("perception", 15));
     assert.deepEqual(D.reaction(d, "a"), { id: "bullying-press", label: "Bullying Press", stronger: true }); assert.equal(D.reaction(d, "b").stronger, false);
     assert.equal(D.reaction(both("combat", roll("deception", 9, false), roll("intimidation", 9)), "a"), null);
-    assert.deepEqual(D.order(d), ["a", "b"]); assert.deepEqual(D.order(d, { later: "a" }), ["b", "a"]); assert.equal(D.order(both("combat", roll("deception", 9), roll("deception", 9))), null);
+    assert.deepEqual(D.order(d), ["a", "b"]); const later = D.actSecond(d, "a"), tie = both("combat", roll("deception", 9), roll("deception", 9));
+    for (const who of ["a", "b"]) assert.deepEqual(D.duelView(later, who).order, ["b", "a"]);
+    assert.equal(D.nextRound(later).first, null); assert.throws(() => D.actSecond(d, "b"), /won initiative/); assert.throws(() => D.settleTie(d, "b"), /isn't tied/);
+    assert.equal(D.order(tie), null); assert.deepEqual(D.duelView(D.settleTie(tie, "b"), "a").order, ["b", "a"]); assert.throws(() => D.actSecond(both("spell", roll("arcana", 9), roll("arcana", 8)), "a"), /doesn't change/);
     assert.throws(() => D.rollInitiative(D.newDuel({ kind: "combat", duelists: ["a", "b"] }), "a", roll("arcana", 9)), /can't be used/);
 });
 test("combat duels roll initiative every round, spellcasting duels once", () => {

@@ -37,3 +37,13 @@ test("black powder misfires only when it wasn't cleaned since an earlier day", (
 test("moving a weapon carries its aim, unless it can't be moved", () => {
     assert.deepEqual(S.moveBy(cat, loaded(cat), { dx: 5, dy: -5 }).aim, { x: 5, y: -5 }); assert.throws(() => S.moveBy(weapon("trebuchet"), S.newState(), { dx: 5, dy: 0 }), /apart/);
 });
+test("an explosion uses the weapon's damage and its level's DC, not the shot's area", () => {
+    const m = weapon("mortar"), s = { ...loaded(m), fouled: true };
+    assert.deepEqual(S.launch(m, s, { die: 1 }).payload, { damage: "5d10", type: "slashing", area: "30-foot emanation", dc: 23 });
+});
+test("rams Ram: only the blasting ram loads, and it can misfire", () => {
+    const door = weapon("door-ram"), blast = weapon("blasting-ram"), ready = { ...S.newState(), loads: 2 };
+    assert.throws(() => S.launch(door, S.newState()), /Ram/); assert.throws(() => S.ram(cat, loaded(cat)), /can't Ram/); assert.equal(S.ram(door, S.newState()).payload.damage, "2d8"); assert.equal(S.ram(door, S.newState()).result, "rammed");
+    assert.throws(() => S.ram(blast, S.newState()), /loaded/); assert.equal(S.ram(blast, ready).state.loads, 0); assert.equal(S.ram(blast, { ...ready, fouled: true }, { die: 3 }).state.jam, 2);
+    assert.equal(S.ram(blast, { ...ready, fouled: true }, { die: 1 }).payload.damage, "7d8");
+});
