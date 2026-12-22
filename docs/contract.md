@@ -19,6 +19,8 @@ Cole asked for one module that helps a GM **build, prepare, run and resolve** su
 | `src/engine/` | DCs, degrees, group verdicts, scene replay, the players' copy | No |
 | `src/content/` | Challenge library | No |
 | `src/builder/` | Turns a GM's choices plus the library into a setup | No |
+| `src/vehicles/` | Piloting, momentum, steering, reading vehicle text | No |
+| `src/journey/` | Clock, travel, hexploration day, random encounters | No |
 | `scripts/` | Storage, sockets, rolls, chat cards, windows | Yes |
 
 `src/` stays free of Foundry globals, so node tests cover it.
@@ -157,3 +159,11 @@ On system change, read the form and refresh chase-specific fields. Preview actio
 ### Live screens
 
 The GM dashboard exposes groupCheck, editSetup and history for the host dialogs. The builder uses editNode for Edit and library for Browse challenges. Each eligible character has direct roll and degree buttons for each approach. Manual Discover uses discoverResult, which routes to discover without awarding progress. Manual result routes to attempt. Actor, node and approach are button data, as is degree when entering a result. Fact sharing is labelled for everyone because the current reveal action is public to the scene. Keep the participants' eligible choices, text and DC labels escaped at any subsequent insertion. Undo operates on recorded events and cannot retract a reveal.
+
+## Journey
+
+Travel, camping and hexploration use their own record, not a scene. `replay(setup, events)` in `src/journey/replay.js` rebuilds it. `setup` is `{ party: [{ id, speed, con }], hex: { terrain, travel?, road } }`, and `travel` is `open`, `difficult` or `greater`.
+
+Events: `interval { minutes, assignments: [{ actor, activityId }], eventId? }`, `hex { activity: "travel|reconnoiter|individual" }` (one of the day's activities for the whole party), `march`, `enter { hex, force? }`, `map`, `day { rest? }`, `void { target }`.
+
+`src/content/exploration.js` exports `activities` and `events`. In both, `gm` is private text, and an event's approaches use the library's `{ stat, label, adjust }`.

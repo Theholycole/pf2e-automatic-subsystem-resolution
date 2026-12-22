@@ -1,0 +1,59 @@
+// A journey's state, rebuilt from its events like a scene's: { hex, day, minutes, left, progress, scouted, ... }.
+// setup: { party: [{ id, speed, con }], hex: { terrain, travel?, road } }
+import { activitiesPerDay, crossing, safeMarchDays, slowest, TERRAIN } from "./rules.js";
+
+const travelOf = (hex) => hex.travel ?? TERRAIN[hex.terrain].travel;
+const refuse = (why) => { throw new RangeError(why); };
+
+const APPLY = {
+    // Everyone's exploration activity happens in the same stretch of time, so the clock moves once.
+    interval(s, e) { if (!(e.minutes > 0)) refuse("An interval needs a length."); s.minutes += e.minutes; },
+    // One of the day's hexploration activities: Travel or Reconnoiter together, or something different for each character.
+    hex(s, e) {
+        if (s.marching && e.activity !== "travel") refuse("On a forced march the party can only Travel.");
+        if (s.left < 1) refuse("The party has no hexploration activities left today.");
+        if (e.activity === "travel") {
+            s.progress += 1;
+            if (s.progress >= crossing(travelOf(s.hex), s.hex)) s.arrived = true;
+        } else if (e.activity === "reconnoiter") {
+            if (s.scouted >= crossing(travelOf(s.hex))) refuse("The party has already Reconnoitered this hex.");
+            s.scouted += 1;
+        } else if (e.activity !== "individual") refuse(`Unknown hexploration activity ${e.activity}`);
+        s.left -= 1;
+    },
+    enter(s, e) {
+        if (!s.arrived && !e.force) refuse("The party hasn't crossed this hex yet.");
+        if (!TERRAIN[e.hex?.terrain]) refuse("The next hex needs a terrain.");
+        s.hex = { ...e.hex }; s.hexes += 1; s.progress = 0; s.scouted = 0; s.mapped = false; s.arrived = false;
+    },
+    map(s) { if (s.scouted < crossing(travelOf(s.hex))) refuse("Reconnoiter the hex before mapping it."); s.mapped = true; },
+    // Decided at the start of a day. It adds one Travel, or a full one for a party that needs two days for each.
+    march(s) {
+        if (s.marching || s.acted) refuse("A forced march is decided before the day's first activity.");
+        if (s.party.some((m) => m.fatigued)) refuse("Someone in the party is fatigued.");
+        s.marching = true; s.held = s.perDay < 1 ? Math.max(0, s.left - s.perDay) : 0; // the march uses up today's half
+        s.left = s.perDay < 1 ? 1 : s.left + 1;
+    },
+    day(s, e) {
+        for (const m of s.party) {
+            if (e.rest) { m.marched = 0; m.fatigued = false; continue; }
+            if (s.marching && ++m.marched > safeMarchDays(m.con)) m.fatigued = true;
+        }
+        // Only a party that needs two days for an activity carries half of one over.
+        const carried = s.perDay < 1 ? (s.marching ? s.held : Math.min(s.left, 0.5)) : 0;
+        s.day += 1; s.minutes = 0; s.left = carried + s.perDay; s.held = 0; s.marching = false;
+    }
+};
+export function replay(setup, events = []) {
+    const perDay = activitiesPerDay(slowest(setup.party.map((m) => m.speed)));
+    const s = { hex: { ...setup.hex }, party: setup.party.map((m) => ({ ...m, marched: 0, fatigued: false })), perDay, day: 1, minutes: 0, left: perDay, held: 0, hexes: 0, progress: 0, scouted: 0, mapped: false, arrived: false, marching: false, acted: false, ignored: [] };
+    const voided = new Set(events.filter((e) => e.type === "void").map((e) => e.target));
+    for (const e of events) {
+        if (e.type === "void" || voided.has(e.id)) continue;
+        // Each step checks before it changes anything, so one it refuses leaves the state as it was.
+        try { if (!Object.hasOwn(APPLY, e.type)) refuse(`Unknown event ${e.type}`); APPLY[e.type](s, e); s.acted = e.type === "day" ? false : s.acted || e.type === "hex"; }
+        catch (error) { if (!(error instanceof RangeError)) throw error; s.ignored.push({ id: e.id, why: error.message }); }
+    }
+    s.cost = crossing(travelOf(s.hex), s.hex); s.scoutCost = crossing(travelOf(s.hex));
+    return s;
+}
