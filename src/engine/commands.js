@@ -1,6 +1,6 @@
 // Everything that changes a scene record goes through run(). It checks who asks, returns a new record, and never touches Foundry.
 import { SYSTEMS } from "./systems.js";
-import { SCHEMA, approachDC, replay, validateSetup } from "./scene.js";
+import { SCHEMA, approachDC, blockedBy, replay, validateSetup } from "./scene.js";
 import { isDegree } from "./degree.js";
 
 export class Refused extends Error {}
@@ -24,6 +24,8 @@ function add(r, event) {
         const now = stateOf(r);
         if (now.status !== "running") refuse("This scene has ended.");
         if (event.actor && now.acted[event.actor]) refuse("That character has already acted this round.");
+        const block = event.node && blockedBy(r.setup, now, event.actor, event.node);
+        if (block) refuse(`Deal with this first: ${block.title}.`);
         refuse("That can't be done right now.");
     }
     r.events.push(event);
@@ -111,11 +113,14 @@ export function rollFor(record, { actor, node: nodeId, approach }, by) {
     const discover = !!node.discover?.includes(way), i = record.setup.nodes.indexOf(node);
     if (state.status !== "running") refuse("This scene has ended.");
     if (!by.gm) {
-        const seen = record.shown.nodes.includes(node.id) || (state.chase ? i === state.chase.party : state.nodes[node.id].open && !node.hidden);
+        const seen = record.shown.nodes.includes(node.id) || (state.nodes[node.id].open && !node.hidden);
         const known = way.for ? way.for === actor : !way.hidden || record.shown.approaches.includes(`${node.id}:${way.id}`);
         if (!seen || !known) refuse("That option isn't available.");
     }
     if (state.nodes[node.id].done) refuse("That's already done.");
+    if (state.chase && i !== state.chase.party) refuse("The group isn't at that obstacle.");
+    const block = discover ? null : blockedBy(record.setup, state, actor, node.id);
+    if (block) refuse(`Deal with this first: ${block.title}.`);
     if (system.onePerRound && !node.free && state.acted[actor]) refuse("That character has already acted this round.");
     return { scene: record.id, actor, node: node.id, approach: way.id, stat: way.stat, title: node.title, label: way.label ?? "", secret: discover || !!way.secret, discover, dc: { value: approachDC(record.setup, state, node, way), visible: !!record.setup.show?.dcs } };
 }

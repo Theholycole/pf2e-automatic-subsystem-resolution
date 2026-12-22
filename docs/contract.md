@@ -53,8 +53,9 @@ State is never stored. `replay(setup, events)` rebuilds it, and a `void` event c
 ```
 
 - `need`: points that finish it. `max`: the most a research source can give.
-- `points` replaces the subsystem's points for the degrees it names.
-- `facts` and `discover` are for influence. `falseText` is the wrong lead for a critical failure.
+- `points` and `awareness` replace the subsystem's numbers for the degrees they name.
+- A complication starts closed. Opening it stops the characters it `affects` (actor ids, or everyone) from doing anything else until it's dealt with. With no `need` it's over after one try.
+- `facts` and `discover` are for influence. Players see the `discover` options as `discovery` in their copy, without DCs. `falseText` is the wrong lead for a critical failure.
 
 ### Approach
 

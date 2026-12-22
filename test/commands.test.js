@@ -47,7 +47,7 @@ test("an accepted idea is offered to its player only, and once", () => {
     r = run(r, "attempt", { id: "1", actor: "a", node: "n", approach: "idea-p", degree: "success" }, gm); assert.deepEqual(see(r, ["a"]), ["w"]);
 });
 test("Discover is secret and uses the turn", () => {
-    let r = live(setup()); assert.equal(rollFor(r, { actor: "a", node: "n", approach: "d" }, ann).secret, true);
+    let r = live(setup()); assert.deepEqual(publicView({ ...r, state: stateOf(r) }).nodes[0].discovery, [{ id: "d", stat: "perception", label: "" }]); assert.equal(rollFor(r, { actor: "a", node: "n", approach: "d" }, ann).secret, true);
     r = run(r, "discover", { id: "1", actor: "a", node: "n", degree: "success" }, gm); assert.equal(stateOf(r).nodes.n.points, 0);
     assert.throws(() => run(r, "pass", { id: "2", actor: "a" }, ann), /already/);
 });
@@ -58,4 +58,20 @@ test("chase down: the quarry moves first each round, so it isn't caught where it
     st = replay(s, [...ev, { id: "2", type: "attempt", actor: "b", node: "1", degree: "success" }]); assert.equal(st.status, "won");
     st = replay(s, [{ id: "r", type: "round" }]); assert.equal(st.chase.pursuers, 3); assert.equal(st.status, "running");
     st = replay(s, [{ id: "r", type: "round" }, { id: "r2", type: "round" }]); assert.equal(st.status, "failed");
+});
+test("a chase takes only the current obstacle, and hides one the GM locked", () => {
+    const s = { schema: 1, system: "chase", title: "T", level: 1, party: ["a", "b"], chase: { kind: "clock" }, nodes: ["0", "1", "2"].map((id) => ({ id, title: id, need: 1, approaches: [{ id: "w", stat: "stealth", dc: { type: "level" } }] })) };
+    assert.throws(() => run(live(s), "attempt", { id: "1", actor: "a", node: "2", degree: "success" }, gm), /right now/);
+    assert.throws(() => rollFor(live(s), { actor: "a", node: "2", approach: "w" }, gm), /isn't at/);
+    s.nodes[0].locked = true; const r = live(s); assert.equal(publicView({ ...r, state: stateOf(r) }).nodes.length, 0);
+    const st = replay(s, [{ id: "g", type: "adjust", node: "1", delta: 1 }, { id: "1", type: "attempt", actor: "a", node: "0", degree: "success" }]);
+    assert.equal(st.chase.party, 2);
+});
+test("an open complication comes first for whoever it affects", () => {
+    const s = { schema: 1, system: "infiltration", title: "T", level: 1, party: ["a", "b"], nodes: [{ id: "o", title: "Door", need: 3 }, { id: "c", kind: "complication", title: "Guard", affects: ["a"] }] };
+    let r = live(s); assert.equal(stateOf(r).nodes.c.open, false);
+    r = run(r, "open", { id: "1", node: "c" }, gm);
+    assert.throws(() => run(r, "attempt", { id: "2", actor: "a", node: "o", degree: "success" }, gm), /first: Guard/);
+    r = run(r, "attempt", { id: "3", actor: "b", node: "o", degree: "success" }, gm);
+    r = run(r, "attempt", { id: "4", actor: "a", node: "c", degree: "failure" }, gm); assert.equal(stateOf(r).awareness, 1); assert.equal(stateOf(r).nodes.c.done, true);
 });

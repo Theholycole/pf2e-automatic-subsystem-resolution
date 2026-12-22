@@ -38,9 +38,13 @@ export function validateSetup(setup) {
 
 const needOf = (setup) => setup.nodes.filter((n) => n.kind !== "complication" && n.kind !== "opportunity" && !n.optional).reduce((sum, n) => sum + (n.need ?? 0) * (n.mode === "individual" ? setup.party.length : 1), 0);
 
+// The complication a character must deal with before anything else (p. 198). affects: actor ids, or everyone when it's left out.
+export const blockedBy = (setup, state, actor, nodeId) => setup.nodes.find((n) => n.kind === "complication" && n.id !== nodeId && !n.optional && state.nodes[n.id].open && !state.nodes[n.id].done && (n.affects ?? setup.party).includes(actor)
+    && setup.nodes.find((x) => x.id === nodeId)?.kind !== "complication") ?? null;
+
 export function replay(setup, events = []) {
     const system = SYSTEMS[setup.system], voided = new Set(events.filter((e) => e.type === "void").map((e) => e.target));
-    const nodes = Object.fromEntries(setup.nodes.map((n) => [n.id, { points: 0, earned: 0, by: {}, done: false, open: !n.locked }]));
+    const nodes = Object.fromEntries(setup.nodes.map((n) => [n.id, { points: 0, earned: 0, by: {}, done: false, open: n.kind === "complication" ? n.locked === false : !n.locked }]));
     const state = { round: 1, points: setup.start ?? 0, nodes, acted: {}, crossed: [], awareness: setup.awareness?.start ?? 0, dcShift: 0, edge: Object.fromEntries((setup.edge ?? []).map((e) => [e.id, { ...e }])), chase: null, status: "running", notes: [], ignored: [] };
     const tiers = system.awareness ? setup.awareness?.tiers ?? awarenessTiers(needOf(setup) || 10) : [];
     if (setup.system === "chase") { const k = CHASE_KINDS[setup.chase.kind]; state.chase = { party: setup.chase.party ?? k.party, pursuers: setup.chase.pursuers ?? k.pursuers }; }
@@ -74,7 +78,8 @@ export function replay(setup, events = []) {
             if (node.max != null && at.earned >= node.max) at.done = true;
             state.points = Math.max(setup.floor ?? 0, state.points + delta);
         }
-        if (state.chase && at.done && setup.nodes[state.chase.party]?.id === id) { state.chase.party += 1; endOfChase(event); }
+        // An obstacle the GM finished early is passed as soon as the party gets there.
+        if (state.chase && at.done && setup.nodes[state.chase.party]?.id === id) { while (nodes[setup.nodes[state.chase.party]?.id]?.done) state.chase.party += 1; endOfChase(event); }
     };
     const endOfChase = (event) => {
         const { party, pursuers } = state.chase, last = setup.nodes.length, kind = setup.chase.kind;
@@ -92,7 +97,7 @@ export function replay(setup, events = []) {
         if (e.type === "attempt") {
             const node = setup.nodes.find((n) => n.id === e.node);
             const free = e.free || node?.free, key = e.actor;
-            if (!node || (!e.points && e.points !== 0 && !isDegree(e.degree)) || nodes[e.node].done || (system.onePerRound && !free && state.acted[key])) { state.ignored.push(e.id); continue; }
+            if (!node || (!e.points && e.points !== 0 && !isDegree(e.degree)) || nodes[e.node].done || blockedBy(setup, state, e.actor, e.node) || (state.chase && setup.nodes[state.chase.party]?.id !== e.node) || (system.onePerRound && !free && state.acted[key])) { state.ignored.push(e.id); continue; }
             let degree = e.degree;
             if (e.edge && system.edge && state.edge[e.edge] && !state.edge[e.edge].spent && ["failure", "criticalFailure"].includes(degree)) {
                 const edge = state.edge[e.edge]; edge.spent = true;
