@@ -10,11 +10,12 @@ import { replay as duel } from "../duel/replay.js";
 import { duelView } from "../duel/rules.js";
 import { replay as campaign, publicView as campaignView } from "../campaign/replay.js";
 
+// members: who takes part. stamp: what every event of this kind remembers. seen: which members a player hears about.
 const partyOf = (setup) => setup.party.map((m) => m.id);
 export const KINDS = {
     journey: { label: "Journey", replay: journey, members: partyOf, view: (s, r) => journeyView(s, r) },
-    downtime: { label: "Downtime", replay: downtime, members: partyOf, view: (s, r, owned) => downtimeView(s, owned) },
-    duel: { label: "Duel", replay: duel, members: (setup) => setup.duelists, view: (s, r, owned) => duelView(s, s.duelists.find((d) => owned.includes(d)) ?? null) },
+    downtime: { label: "Downtime", replay: downtime, members: partyOf, seen: (ids, owned) => ids.filter((id) => owned.includes(id)), view: (s, r, owned) => downtimeView(s, owned) },
+    duel: { label: "Duel", replay: duel, stamp: (s) => ({ round: s.round }), members: (setup) => setup.duelists, view: (s, r, owned) => duelView(s, s.duelists.find((d) => owned.includes(d)) ?? null) },
     campaign: { label: "Campaign", replay: campaign, members: () => [], view: (s) => campaignView(s) }
 };
 const kindOf = (kind) => (Object.hasOwn(KINDS, kind) ? KINDS[kind] : (() => { throw new Refused("Unknown kind of record."); })());
@@ -29,7 +30,8 @@ export function newRecord({ kind, title, setup }) {
 // What a change would make the record skip that it doesn't skip now.
 const skipped = (before, after) => { const old = new Set(before.ignored.map((x) => x.id)); return after.ignored.filter((x) => !old.has(x.id)); };
 // Adds one event, or refuses it with the rules' own sentence. The record never holds an event that did nothing when it was made.
-export function addEvent(record, event) {
+export function addEvent(record, added) {
+    const event = { ...kindOf(record.kind).stamp?.(stateOf(record)), ...added };
     const next = { ...record, events: [...record.events, event] };
     if (event.type === "void") { if (!readLog(record.events).live.some((e) => e.id === event.target)) throw new Refused("That entry is gone."); return next; }
     const refused = guard(() => skipped(stateOf(record), stateOf(next))).find((x) => x.id === event.id);
@@ -42,7 +44,8 @@ export const undoCost = (record, target) => skipped(stateOf(record), stateOf({ .
 export function replaceRoll(record, was, change) {
     const { live } = readLog(record.events), at = record.events.findIndex((e) => (e.id === was || e.first === was) && live.includes(e));
     if (at < 0) throw new Refused("The roll this replaces is gone.");
+    if (record.kind === "downtime" && live.some((e) => e.type === "settle" && e.item === record.events[at].project)) throw new Refused("That result is already confirmed on the sheet. Undo the confirmation before rerolling.");
     return { ...record, events: record.events.map((e, i) => (i === at ? { ...e, ...change, first: e.first ?? was } : e)) };
 }
-// One player's copy. owned: the ids of the actors this player plays.
-export const publicRecord = (record, owned) => ({ id: record.id, kind: record.kind, title: record.title, view: kindOf(record.kind).view(stateOf(record), record, membersOf(record).filter((id) => owned.includes(id))) });
+// One player's copy. owned: the ids of the actors this player plays. members: the ones this player may hear about.
+export const publicRecord = (record, owned) => ({ id: record.id, kind: record.kind, title: record.title, members: (kindOf(record.kind).seen ?? ((ids) => ids))(membersOf(record), owned), view: kindOf(record.kind).view(stateOf(record), record, membersOf(record).filter((id) => owned.includes(id))) });

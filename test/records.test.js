@@ -41,3 +41,23 @@ test("the forms read back what they show", async () => {
         assert.equal(stateOf(r).projects.length, 1, o.id); if (o.terms.dc && o.terms.dc.type === "fixed") assert.equal(stateOf(r).projects[0].targetDC, o.terms.dc.value); if (o.terms.secret) assert.equal(stateOf(r).projects[0].secret, true);
     }
 });
+test("a roll stays in its own round, and the same duelist can go first in two ties", () => {
+    const roll = (actor, total) => ({ type: "initiative", actor, stat: "perception", total }), duel = { kind: "combat", duelists: ["a", "b"] };
+    const two = make("duel", duel, roll("a", 10), roll("b", 11), { type: "next" }, roll("a", 25), roll("b", 30)), undone = stateOf(addEvent(two, { id: "u", type: "void", target: "e0" }));
+    assert.equal(undone.round, 1); assert.deepEqual(Object.keys(undone.rolls), ["b"]); assert.deepEqual(undoCost(two, "e0"), ["e2", "e3", "e4"]);
+    assert.equal(stateOf(make("duel", duel, roll("a", 10), roll("b", 10), { type: "tie", actor: "a" }, { type: "next" }, roll("a", 12), roll("b", 12), { type: "tie", actor: "a" })).first, "a");
+    assert.throws(() => addEvent(two, { id: "late", ...roll("a", 9), round: 1 }), /another round/);
+});
+test("a confirmed payment can't be changed by a reroll", () => {
+    const r = make("downtime", { spanDays: 7, party }, { type: "project", data: { id: "j", actor: "a", kind: "earn-income", title: "Mill", days: 7, terms: { taskLevel: 1, skill: "crafting", rank: "trained" } } }, { type: "schedule", project: "j", days: 1 }, { type: "advance", days: 1 }, { type: "result", project: "j", degree: "success" }, { type: "finish", project: "j" });
+    assert.equal(stateOf(replaceRoll(r, "e3", { id: "n", degree: "failure" })).projects[0].degree, "failure"); assert.throws(() => replaceRoll(addEvent(r, { id: "s", type: "settle", item: "j" }), "e3", { id: "n", degree: "failure" }), /already confirmed/);
+    assert.deepEqual(publicRecord(r, []).members, []); assert.deepEqual(publicRecord(r, ["b"]).members, ["b"]);
+});
+test("undoing a day takes its tasks with it", () => {
+    const r = make("journey", { party, hex: { terrain: "forest" } }, { type: "march" }, { type: "day" }, { type: "interval", minutes: 10, assignments: [{ actor: "a", activityId: "scout" }] });
+    assert.equal(publicRecord(r, []).view.assignments.length, 1); assert.deepEqual(publicRecord(addEvent(r, { id: "u", type: "void", target: "e1" }), []).view.assignments, []);
+});
+test("a job needs its Lore named", async () => {
+    const { readProject } = await import("../src/ui/forms.js"), f = { actor: "a", days: "2", rank: "trained", taskLevel: "1", "dc.stat": "lore", "dc.lore": "", "dc.own": "none" };
+    assert.throws(() => readProject(f, { kind: "earn-income" }, "x"), /Name the Lore/); assert.equal(readProject({ ...f, "dc.lore": "Sailing", "dc.own": "own", "dc.type": "level", "dc.adjust": "standard" }, { kind: "personal-goal" }, "x").terms.skill, "lore:Sailing");
+});

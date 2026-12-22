@@ -272,6 +272,6 @@ Send players only `publicView(state)`. It has a shown group's standing but not i
 
 Journeys, downtime, duels and campaigns share `src/records/index.js`. A record is `{ schema, id, kind, title, setup, events, live }`, stored like a scene under the `record` flag. `addEvent` refuses a step the rules would ignore, so a record holds only steps that did something. A reroll replaces its roll in place.
 
-A duel's events are in `src/duel/replay.js`: `initiative { actor, stat, total, trained }`, `focus { actor, tradition, trained }`, `second { actor }`, `tie { first }`, `next`, `end { why, winner }`, `void { target }`. Its setup is what `newDuel` takes.
+A duel's events are in `src/duel/replay.js`: `initiative { actor, stat, total, trained }`, `focus { actor, tradition, trained }`, `second { actor }`, `tie { actor }`, `next`, `end { why, winner }`, `void { target }`. Each is stamped with its `round`. Its setup is what `newDuel` takes.
 
 Commands through `ask`: the GM's `recordCreate { kind, title, setup }`, `recordEvent { record, event }` and `recordShare { record, on }`, and the players' `recordPropose { record, actor, text }`. A player's copy is `publicRecord(record, ownedIds)`, sent by socket to that player alone.

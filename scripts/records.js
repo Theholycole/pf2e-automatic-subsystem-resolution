@@ -8,7 +8,6 @@ import { readRoll, rollTagged, statLabel, statisticFor } from "./rolls.js";
 import { Refused } from "../src/engine/commands.js";
 import { readLog } from "../src/engine/log.js";
 import { KINDS, addEvent, membersOf, newRecord, publicRecord, replaceRoll, stateOf, undoCost } from "../src/records/index.js";
-import { currentTasks } from "../src/journey/view.js";
 import { events as journeyEvents } from "../src/content/exploration.js";
 import { events as leadEvents } from "../src/content/leadership.js";
 import { offers } from "../src/content/downtime.js";
@@ -56,7 +55,7 @@ function sendRecords(users = game.users.filter((u) => u.active && !u.isGM), only
     if (!isActiveGM()) return;
     for (const user of users) if (!user.isGM) {
         const owns = byOf(user).owns;
-        const list = (only ? [only] : all()).map((r) => { if (!r.live) return { id: r.id, gone: true }; const ids = membersOf(r); return { ...publicRecord(r, ids.filter(owns)), members: ids, names: Object.fromEntries(ids.map((id) => [id, publicName(game.actors.get(id))])) }; });
+        const list = (only ? [only] : all()).map((r) => { if (!r.live) return { id: r.id, gone: true }; const copy = publicRecord(r, membersOf(r).filter(owns)); return { ...copy, names: Object.fromEntries(copy.members.map((id) => [id, publicName(game.actors.get(id))])) }; });
         send({ kind: "records", list, all: !only }, [user.id]);
     }
 }
@@ -67,19 +66,21 @@ async function rollWork(record, project, event) {
     if (p?.status !== "waiting") throw new Refused("That project isn't waiting for a roll.");
     return rollTagged(game.actors.get(p.actor), { stat: p.kind === "craft" ? "crafting" : p.terms.skill, dc: { value: p.targetDC, visible: false }, private: true, title: p.title, tag: ["record", record.id, "work", p.id, newId()], event });
 }
-export const rollInitiative = (record, actor, stat, { event = null, skipDialog } = {}) => rollTagged(game.actors.get(actor), { stat, private: true, title: "Dueling initiative", tag: ["record", record, "initiative", actor, newId(), stat], event, skipDialog });
+// A roll belongs to the round it was made in, even if it arrives late.
+const roundOf = (id) => (game.user.isGM ? stateOf(read(id)) : recordViews.get(id).view).round;
+export const rollInitiative = (record, actor, stat, { event = null, skipDialog } = {}) => rollTagged(game.actors.get(actor), { stat, private: true, title: "Dueling initiative", tag: ["record", record, "initiative", actor, newId(), stat, String(roundOf(record))], event, skipDialog });
 const trained = (actor, stat) => (statisticFor(actor, stat)?.rank ?? 0) > 0;
 async function onRoll(message) {
     if (!isActiveGM()) return;
     const roll = readRoll(message);
     if (roll?.tag[0] !== "record") return;
-    const [, id, what, about, attempt, stat] = roll.tag;
+    const [, id, what, about, attempt, stat, round] = roll.tag;
     if (!message.author?.isGM && !(what === "initiative" && read(id)?.live && byOf(message.author).owns(about))) return;
     await attemptText(() => store(id, (r) => {
         if (what === "initiative") {
             const event = { total: roll.total, messageId: message.id };
             if (roll.reroll) return replaceRoll(r, attempt, { ...event, id: `${attempt}-${newId()}` });
-            return addEvent(r, { ...event, id: attempt, type: "initiative", actor: about, stat, trained: trained(game.actors.get(about), stat) });
+            return addEvent(r, { ...event, id: attempt, type: "initiative", round: Number(round), actor: about, stat, trained: trained(game.actors.get(about), stat) });
         }
         if (!roll.degree) return r;
         if (roll.reroll) return replaceRoll(r, attempt, { degree: roll.degree, messageId: message.id, id: `${attempt}-${newId()}` });
@@ -137,7 +138,7 @@ const ACTIONS = {
         duelRoll: (w, d, event) => rollInitiative(w.scene, d.actor, d.stat, { event }),
         duelRecord: (w, d) => fill("Initiative", F.initiativeForm, (f) => { const total = whole(f.total); if (total == null) throw new Refused("Enter the total."); return w.add({ type: "initiative", actor: d.actor, stat: d.stat, total, trained: !!f.trained }); }),
         duelFocus: (w, d) => fill("Change focus", F.focusForm, (f) => { const skill = Object.keys(TRADITIONS).find((k) => TRADITIONS[k] === f.tradition); return w.add({ type: "focus", actor: d.actor, tradition: f.tradition, trained: trained(game.actors.get(d.actor), skill) }); }),
-        duelSecond: (w, d) => w.add({ type: "second", actor: d.actor }), duelTie: (w, d) => w.add({ type: "tie", first: d.first }), duelNext: (w) => w.add({ type: "next" }),
+        duelSecond: (w, d) => w.add({ type: "second", actor: d.actor }), duelTie: (w, d) => w.add({ type: "tie", actor: d.first }), duelNext: (w) => w.add({ type: "next" }),
         duelEnd: async (w, d) => { if (await sure("End the duel", `<p>${d.winner ? `${esc(actorName(d.winner))} wins?` : "Call it a draw?"}</p>`)) await w.add({ type: "end", why: d.why, winner: d.winner ?? null }); }
     },
     campaign: {
@@ -168,7 +169,7 @@ const ACTIONS = {
 };
 
 const SCREENS = {
-    journey: (w) => UI.journey({ state: w.state, names: w.names, assignments: currentTasks(w.record.events), level: partyLevel(), statLabel }),
+    journey: (w) => UI.journey({ state: w.state, names: w.names, assignments: w.state.tasks, level: partyLevel(), statLabel }),
     downtime: (w) => UI.downtime({ state: w.state, names: w.names }), duel: (w) => UI.duel({ state: w.state, names: w.names, statLabel }),
     campaign: (w) => UI.campaign({ state: w.state, level: partyLevel(), statLabel })
 };
@@ -236,7 +237,7 @@ export function newRecordForm(kind) {
     const forms = {
         journey: [(x) => F.journeyForm({ ...x, roster: people }), (f) => made(f.title, F.readJourney(f, people))],
         downtime: [(x) => F.downtimeForm({ ...x, roster: people }), (f) => made(f.title, F.readDowntime(f, people))],
-        duel: [(x) => F.duelForm({ ...x, people }), (f) => { const setup = F.readDuel(f); return made(setup.duelists.map(actorName).join(" vs. "), setup); }],
+        duel: [(x) => F.duelForm({ ...x, people }), (f) => { const setup = F.readDuel(f); return made(setup.duelists.map((id) => publicName(game.actors.get(id))).join(" vs. "), setup); }],
         campaign: [F.titleForm, (f) => made(f.title, { title: String(f.title ?? "").trim() })]
     };
     return fill(`New ${KINDS[kind].label.toLowerCase()}`, ...forms[kind], "Create");
