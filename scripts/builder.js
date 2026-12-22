@@ -4,8 +4,9 @@ import { ask, views } from "./play.js";
 import { allScenes, entryOf, readScene } from "./store.js";
 import { postCheck } from "./checks.js";
 import { statLabel } from "./rolls.js";
-import { SubsystemWindow, openScene, setListWindow } from "./windows.js";
+import { SubsystemWindow, extras, openScene, setListWindow } from "./windows.js";
 import { generate, reroll } from "../src/builder/index.js";
+import { rosterOptions } from "../src/builder/roster.js";
 import { library } from "../src/content/index.js";
 import { builder } from "../src/ui/index.js";
 import { addTo, checkForm, freshId, libraryBrowser, nodeEditor, readCheck, readNode, readSetup, removeFrom, sceneList, setupEditor } from "../src/ui/editors.js";
@@ -45,7 +46,8 @@ class BuilderWindow extends SubsystemWindow {
         for (const k of ["level", "partySize", "count"]) if (k in d) { if (d[k] === "" || d[k] == null) delete next[k]; else next[k] = Number(d[k]); }
         const picked = Object.keys(d).filter((k) => k.startsWith("party."));
         if (picked.length) next.party = picked.filter((k) => d[k]).map((k) => k.slice(6));
-        if (next.party?.length) next.partySize = next.party.length;
+        // The party's level follows whoever is picked. A character without a usable level leaves the level alone.
+        if (next.party?.length) { next.partySize = next.party.length; try { next.level = rosterOptions(roster().filter((x) => next.party.includes(x.id))).level ?? next.level; } catch { /* keep it */ } }
         this.options = next;
     }
     checked(setup) { const errors = validateSetup(setup); if (errors.length) throw new Refused(errors[0].text); return setup; }
@@ -107,6 +109,30 @@ export function openBuilder(sceneId = null) {
     if (sceneId && started(readScene(sceneId))) { openScene(sceneId); return null; }
     const app = new BuilderWindow(sceneId); app.render({ force: true }); return app;
 }
+
+// Changing a scene that has started: its rules, or one challenge. What has already happened stays and is worked out again.
+class EditWindow extends SubsystemWindow {
+    constructor(scene, node) { super(`edit-${scene}`); this.target = scene; const { setup } = readScene(scene); this.node = node ?? null; this.item = structuredClone(node ? setup.nodes.find((n) => n.id === node) : setup); this.errors = []; }
+    get title() { return this.node ? "Edit challenge" : "Scene rules"; }
+    html() { return this.node ? nodeEditor({ node: this.item, system: readScene(this.target).setup.system, errors: this.errors, statLabel }) : setupEditor({ setup: this.item, roster: roster(), errors: this.errors }); }
+    async act(name, d) {
+        if (name === "cancel") return this.close();
+        const { setup } = readScene(this.target) ?? {};
+        if (!setup) throw new Refused("That scene is gone.");
+        if (name === "deleteNode") { await ask("edit", { scene: this.target, setup: { ...setup, nodes: setup.nodes.filter((n) => n.id !== this.node) } }); return this.close(); }
+        this.item = this.node ? readNode(d, this.item) : readSetup(d, this.item);
+        if (name === "add") this.item = addTo(this.item, d.list);
+        else if (name === "remove") this.item = removeFrom(this.item, d.list, d.index);
+        else if (name === "doneNode" || name === "doneSetup") {
+            // The challenges come from the live scene: one may have gained an option since this window opened.
+            await ask("edit", { scene: this.target, setup: this.node ? { ...setup, nodes: setup.nodes.map((n) => (n.id === this.node ? this.item : n)) } : { ...this.item, nodes: setup.nodes } });
+            return this.close();
+        } else throw new Error(`No action ${name}`);
+        await this.render();
+    }
+}
+extras.edit = (scene, node) => new EditWindow(scene, node).render({ force: true });
+extras.groupCheck = () => openCheckForm();
 
 class CheckWindow extends SubsystemWindow {
     constructor() { super("group-check"); this.stats = 1; this.values = {}; this.errors = []; }

@@ -11,6 +11,8 @@ const { ApplicationV2, DialogV2 } = foundry.applications.api;
 const namesOf = (ids) => Object.fromEntries(ids.map((id) => [id, game.actors.get(id)?.name ?? "Missing character"]));
 const number = (v) => (v === "" || v == null ? null : Number(v));
 const open = new Map();
+// Windows that builder.js supplies. It extends this file's class, so it can't be imported here.
+export const extras = {};
 let listWindow = null;
 export const setListWindow = (app) => { listWindow = app; };
 const valueOf = (el) => (el.type === "checkbox" ? el.checked : el.value);
@@ -70,6 +72,8 @@ class GMWindow extends SubsystemWindow {
             reveal: () => send("reveal", { key: d.key || undefined, title: d.title, text: d.text }), dismiss: () => send("dismiss", { key: d.key }),
             fact: () => { const f = this.record.setup.nodes.find((n) => n.id === d.node)?.facts?.find((x) => x.id === d.fact); return send("reveal", { title: this.record.setup.nodes.find((n) => n.id === d.node).title, text: d.wrong === "true" ? f.falseText : f.text }); },
             answer: () => send("answer", { proposal: d.proposal, verdict: d.verdict, stat: d.stat === "lore" ? `lore:${d.lore}` : d.stat, dc: dc(), points: number(d.points) ?? 1, answer: d.answer ?? "", save: d.save === true }),
+            groupCheck: () => extras.groupCheck(), editSetup: () => extras.edit(scene), editNode: () => extras.edit(scene, d.node),
+            history: () => this.element.querySelector("[data-history]")?.scrollIntoView({ behavior: "smooth" }),
             status: async () => { if (await DialogV2.confirm({ window: { title: "End scene" }, content: "<p>End this scene now? You can start it again from here.</p>" })) await send("status", { status: d.status }); },
             restart: () => send("status", { status: "running" })
         };
