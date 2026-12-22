@@ -14,3 +14,7 @@ test("an ignored correction can't undo hiding something from players", () => {
     assert.equal(publicView(replay({}, events)).groups.length, 0); assert.equal(replay({}, events).ignored.length, 1);
     const walk = { id: "w", type: "interval", minutes: 10 }; assert.equal(journey({ party: [{ id: "p", speed: 25, con: 1 }], hex: { terrain: "plains" } }, [walk, { id: "w", type: "void", target: "w" }]).minutes, 10);
 });
+test("a reroll doesn't bring back an ignored copy of the roll it replaced", () => {
+    const copy = { id: "a", type: "attempt" }, once = { id: "b", first: "a", type: "attempt" }, twice = { id: "c", first: "a", type: "attempt" };
+    assert.deepEqual(ids(readLog([once, copy]).live), ["b"]); assert.deepEqual(ids(readLog([twice, copy, once]).live), ["c"]); assert.deepEqual(ids(readLog([twice, { id: "v", type: "void", target: "c" }]).live), []);
+});
