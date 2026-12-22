@@ -9,6 +9,8 @@ export const stat = s => s.startsWith("lore:") ? words(s.slice(5)) + " Lore" : w
 export const attrs = data => Object.entries(data).map(([k,v]) => ` data-${k}="${esc(v)}"`).join("");
 export const btn = (action, label, data = {}, primary = false) =>
     `<button type="button" data-do="${action}"${attrs(data)}${primary ? ' class="ss-primary"' : ""}>${esc(label)}</button>`;
+// Copper as the largest coins: 1234 is "12 gp, 3 sp, 4 cp".
+export const coins = cp => { const n = Math.abs(cp), parts = [[Math.floor(n / 100), "gp"], [Math.floor(n % 100 / 10), "sp"], [n % 10, "cp"]].filter(([x]) => x); return (cp < 0 ? "−" : "") + (parts.map(([x, c]) => x + " " + c).join(", ") || "0 cp"); };
 export const line = text => text ? `<p>${esc(text)}</p>` : "";
 export const badge = text => `<span class="ss-badge">${esc(text)}</span>`;
 export const row = (...items) => `<div class="ss-row">${items.join("")}</div>`;

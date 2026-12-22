@@ -58,9 +58,9 @@ test("Craft balance and manual cost confirmation follow the replay",()=>{
     const events = [{type:"project",data:forge},{...booked,project:"shield",days:1},
         {type:"advance",days:1},{type:"result",project:"shield",degree:"success"}];
     assert.match(draw(...events.slice(0,3)),/Roll Crafting/);
-    assert.match(draw(...events),/Pay balance · 500 cp/);
+    assert.match(draw(...events),/Pay balance · 5 gp/);
     const final = draw(...events,{type:"finish",project:"shield"});
-    assert.match(final,/Cost 1000 cp/);
+    assert.match(final,/Cost 10 gp/);
     assert.doesNotMatch(final,/downFinish/);
 });
 
@@ -98,4 +98,11 @@ test("Leadership uses organization level for eligibility and party level for che
     for (const e of events) assert.equal(html.includes('data-event="'+e.id+'"'),e.levels[0]<=6 && e.levels[1]>=6);
     assert.doesNotMatch(leadership({state:{...state,followers:0},level:5}),/leadLose|leadCheck/);
     assert.doesNotMatch(leadership({state:{...state,base:"Ship"},level:2}),/Choose a base from/);
+});
+
+test("money shows as coins, and Lore jobs by name", async () => {
+    const { coins } = await import("../src/ui/parts.js");
+    assert.deepEqual([0,7,80,1234,-105].map(coins),["0 cp","7 cp","8 sp","12 gp, 3 sp, 4 cp","−1 gp, 5 cp"]);
+    const state = (await import("../src/downtime/replay.js")).replay({spanDays:7,party:[{id:"a",level:3,con:1}],projects:[{id:"tally",actor:"a",kind:"earn-income",title:"Tally",days:7,terms:{taskLevel:1,skill:"lore:accounting",rank:"trained"}}]});
+    assert.match((await import("../src/ui/index.js")).downtime({state,names:{a:"Yara"}}),/Accounting Lore/);
 });

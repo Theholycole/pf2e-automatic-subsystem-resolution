@@ -1,9 +1,8 @@
 import { offers } from "../content/downtime.js";
 import { DEGREES } from "../engine/degree.js";
-import { esc, words, btn, badge, line, row, title, root, nameOf, form, grid, text,
+import { coins as cp, esc, words, stat, btn, badge, line, row, title, root, nameOf, form, grid, text,
     number, select, panel, replayFeedback } from "./parts.js";
 
-const cp = amount => amount + " cp";
 const span = b => b.start === b.end ? "Day " + b.start : "Days " + b.start + "–" + b.end;
 const worked = p => p.worked + (p.length == null ? "" : " / " + p.length) + " days worked";
 
@@ -19,7 +18,7 @@ function decision(p) {
     const scope = ["result",p.id];
     const fields = check ? "" : grid(text(scope,"gm","Private result"),text(scope,"read","Result to share"));
     const option = select("degree","Degree","",[["",check ? "Choose a result" : "No degree"], ...choices],scope);
-    const roll = check ? btn("downRoll","Roll " + words(p.kind === "craft" ? "crafting" : p.terms.skill),{project:p.id},true) : "";
+    const roll = check ? btn("downRoll","Roll " + stat(p.kind === "craft" ? "crafting" : p.terms.skill),{project:p.id},true) : "";
     return form(fields + row(roll,option,btn("downResult","Record result",{project:p.id},!check)));
 }
 
@@ -41,7 +40,7 @@ function projectCard(s,p,gap) {
     const remaining = Math.min(s.spanDays-gap.start+1,p.length == null ? Infinity : p.length-booked);
     const time = [...p.blocks].sort((a,b)=>a.start-b.start).map(span).join(" · ");
     const details = row(badge(words(p.kind)),badge(worked(p)),p.secret ? badge("Secret") : "",
-        p.terms.skill ? badge(words(p.terms.skill)) : "", p.targetDC != null ? badge("DC " + p.targetDC) : "",
+        p.terms.skill ? badge(stat(p.terms.skill)) : "", p.targetDC != null ? badge("DC " + p.targetDC) : "",
         p.degree ? badge(words(p.degree)) : "");
     const money = [];
     if (p.kind === "craft") {
