@@ -1,5 +1,6 @@
 import { activities, events as journeyEvents } from "../content/exploration.js";
 import { safeMarchDays } from "../journey/rules.js";
+import { readLog } from "../engine/log.js";
 import { SYSTEMS, CHASE_KINDS } from "../engine/systems.js";
 import { approachDC, blockedBy } from "../engine/scene.js";
 import { ADJUST, SIMPLE_DC, resolveDC } from "../engine/dc.js";
@@ -213,8 +214,7 @@ function roundControls(setup,state,names) {
 }
 
 function history(record,names) {
-    const voided = new Set(record.events.filter(e=>e.type==="void").map(e=>e.target));
-    const entries = record.events.filter(e=>e.type!=="void" && !voided.has(e.id)).reverse();
+    const entries = readLog(record.events).live.reverse();
     return `<h3 data-history>History &amp; corrections</h3>` + (entries.length ? entries.map(e=>row(
         badge(words(e.type)), esc(e.actor ? nameOf(names,e.actor) : ""),
         esc(record.setup.nodes.find(n=>n.id===e.node)?.title), esc(e.degree ? words(e.degree) : e.reason ?? e.status ?? ""),

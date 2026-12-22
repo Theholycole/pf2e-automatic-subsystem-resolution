@@ -1,10 +1,10 @@
+import { readLog } from "./log.js";
 import { SYSTEMS } from "./systems.js";
 import { approachDC } from "./scene.js";
 
 // The approaches rolled so far. Voiding a roll gives an idea back.
 export function spent({ events = [] }) {
-    const gone = new Set(events.filter((e) => e.type === "void").map((e) => e.target));
-    return new Set(events.filter((e) => e.approach && !gone.has(e.id)).map((e) => e.approach));
+    return new Set(readLog(events).live.filter((e) => e.approach).map((e) => e.approach));
 }
 
 // The players' copy of a scene. Built from an allow list: a field that isn't named here never leaves the GM's client.

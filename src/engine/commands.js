@@ -1,4 +1,5 @@
 // Everything that changes a scene record goes through run(). It checks who asks, returns a new record, and never touches Foundry.
+import { readLog } from "./log.js";
 import { SYSTEMS } from "./systems.js";
 import { SCHEMA, approachDC, blockedBy, replay, validateSetup } from "./scene.js";
 import { isDegree } from "./degree.js";
@@ -53,8 +54,7 @@ const GM = {
     },
     // A reroll replaces the roll it came from, even in a later round.
     reroll: (r, { id, was, degree, messageId = null }) => {
-        const gone = new Set(r.events.filter((e) => e.type === "void").map((e) => e.target));
-        const old = r.events.findIndex((e) => (e.id === was || e.first === was) && !gone.has(e.id));
+        const { live } = readLog(r.events), old = r.events.findIndex((e) => (e.id === was || e.first === was) && live.includes(e));
         if (old < 0) refuse("The roll this replaces is gone.");
         r.events[old] = { ...r.events[old], id, first: r.events[old].first ?? was, degree, messageId };
     },

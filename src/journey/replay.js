@@ -1,5 +1,6 @@
 // A journey's state, rebuilt from its events like a scene's: { hex, day, minutes, left, progress, scouted, ... }.
 // setup: { party: [{ id, speed, con }], hex: { terrain, travel?, road, river } }
+import { readLog } from "../engine/log.js";
 import { activitiesPerDay, crossing, DIFFICULTY, safeMarchDays, slowest, TERRAIN } from "./rules.js";
 
 const travelOf = (hex) => hex.travel ?? TERRAIN[hex.terrain].travel;
@@ -58,11 +59,9 @@ export function replay(setup, events = []) {
     checkHex(setup.hex);
     const perDay = activitiesPerDay(slowest(setup.party.map((m) => m.speed)));
     const s = { hex: { ...setup.hex }, party: setup.party.map((m) => ({ ...m, marched: 0, fatigued: false })), perDay, day: 1, minutes: 0, left: perDay, held: 0, hexes: 0, progress: 0, scouted: 0, mapped: false, arrived: false, marching: false, acted: false, ignored: [] };
-    const counted = new Set(), voided = new Set(events.filter((e) => e.type === "void").map((e) => e.target));
-    for (const e of events) {
-        if (counted.has(e.id)) { s.ignored.push({ id: e.id, why: "That was already recorded." }); continue; }
-        counted.add(e.id);
-        if (e.type === "void" || voided.has(e.id)) continue;
+    const { live, repeated } = readLog(events);
+    s.ignored.push(...repeated.map((e) => ({ id: e?.id, why: "That was already recorded." })));
+    for (const e of live) {
         // Each step checks before it changes anything, so one it refuses leaves the state as it was.
         try { if (!Object.hasOwn(APPLY, e.type)) refuse(`Unknown event ${e.type}`); APPLY[e.type](s, e); s.acted = e.type === "day" ? false : s.acted || e.type === "hex" || e.type === "interval"; }
         catch (error) { if (!(error instanceof RangeError)) throw error; s.ignored.push({ id: e.id, why: error.message }); }

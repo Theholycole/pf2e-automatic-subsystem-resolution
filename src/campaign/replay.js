@@ -1,4 +1,5 @@
 // The campaign's long record: the day, groups' opinions of the party, the organization they lead and open threads. Rebuilt from its events, like a journey.
+import { readLog } from "../engine/log.js";
 import { change, reputationAt } from "./reputation.js";
 import { lieutenantsFor, needsBase, organizationFor, recruit, toNextLevel } from "./leadership.js";
 
@@ -47,13 +48,11 @@ export function replay(setup, events = []) {
     const s = { title: setup.title ?? "", day: whole(setup.day ?? 1, "Days are whole numbers."), groups: [], organization: null, threads: [], log: [], ignored: [] };
     for (const g of setup.groups ?? []) addGroup(s, g); for (const t of setup.threads ?? []) addThread(s, t); if (setup.organization) found(s, setup.organization);
     // An id belongs to the first group or thread that asked for it, even once that's voided, so nothing meant for one ever lands on another.
-    const owner = new Map([...s.groups, ...s.threads].map((x) => [x.id, null])), seen = new Set();
-    for (const e of events) if ((e.type === "group" || e.type === "thread") && text(e.data?.id) && !owner.has(e.data.id)) owner.set(e.data.id, e.id);
-    const voided = new Set(events.filter((e) => e.type === "void").map((e) => e.target));
-    for (const e of events) {
-        if (!text(e.id) || seen.has(e.id)) { s.ignored.push({ id: e.id, why: "Each event needs an id of its own." }); continue; }
-        seen.add(e.id);
-        if (e.type === "void" || voided.has(e.id)) continue;
+    const owner = new Map([...s.groups, ...s.threads].map((x) => [x.id, null]));
+    const { kept, live, repeated } = readLog(events);
+    for (const e of kept) if ((e.type === "group" || e.type === "thread") && text(e.data?.id) && !owner.has(e.data.id)) owner.set(e.data.id, e.id);
+    s.ignored.push(...repeated.map((e) => ({ id: e?.id, why: "Each event needs an id of its own." })));
+    for (const e of live) {
         try { notes(e.reason, e.read, e.gm); if ((e.type === "group" || e.type === "thread") && owner.get(e.data?.id) !== e.id) refuse("That needs an id of its own."); if (!Object.hasOwn(APPLY, e.type)) refuse(`Unknown event ${e.type}`); const day = s.day, result = APPLY[e.type](s, e); s.log.push({ id: e.id, day, type: e.type, reason: e.reason ?? "", read: e.read ?? "", gm: e.gm ?? "", target: e.group ?? e.thread ?? e.target ?? e.data?.id ?? null, ...result }); }
         catch (error) { if (!(error instanceof RangeError)) throw error; s.ignored.push({ id: e.id, why: error.message }); }
     }
