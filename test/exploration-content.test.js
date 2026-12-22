@@ -56,3 +56,22 @@ test("events keep private guidance and all four outcomes, with DCs deferred to t
         }
     }
 });
+
+test("common Player Core activities retain pace, duration and check distinctions", () => {
+    for (const [id, label, page, pace, minutes, stat, secret = false] of [
+        ["follow-the-expert", "Follow the Expert", 438, "normal", null],
+        ["sustain-an-effect", "Sustain an Effect", 439, "half", null],
+        ["track", "Track", 246, "half", null, "survival"],
+        ["cover-tracks", "Cover Tracks", 246, "half", null],
+        ["sense-direction", "Sense Direction", 246, "stationary", 1, "survival", true],
+        ["refocus", "Refocus", 298, "stationary", 10],
+        ["subsist", "Subsist", 232, "stationary", null],
+    ]) {
+        const a = get(id);
+        assert.deepEqual([a.label,a.source,a.pace,a.minutes,a.check],
+            [label,{book:"Player Core",page},pace,minutes,stat ? {stat,secret} : null]);
+    }
+    assert.ok(get("follow-the-expert").matchExpert);
+    assert.equal(get("subsist").interval, false);
+    assert.equal(get("subsist").hex, true);
+});

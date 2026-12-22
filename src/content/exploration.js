@@ -1,7 +1,7 @@
 // Activity reminders use printed pages. A null check leaves variable skills and situational rolls to the GM.
 function activity(id, label, pace, page, prompt, reminder, options = {}) {
     const { minutes = null, stat, secret = false, group = false, hex = true, book = "Player Core" } = options;
-    return { id, label, pace, minutes, prompt, reminder, source: { book, page }, group, hex,
+    return { id, label, pace, minutes, interval: options.interval ?? !group, matchExpert: options.matchExpert ?? false, prompt, reminder, source: { book, page }, group, hex,
         check: stat ? { stat, secret } : null };
 }
 
@@ -12,6 +12,9 @@ export const activities = [
         "At the start of combat, count your shield as raised until your first turn begins."),
     activity("detect-magic", "Detect Magic", "half", 438, "Are you checking for magic before stepping into its reach?",
         "Cover at most 300 feet per minute to catch every detectable aura, or 150 to notice one before entering it."),
+    // Normal adds no independent pace limit. Use the chosen expert’s activity to set the follower’s pace.
+    activity("follow-the-expert", "Follow the Expert", "normal", 438, "Which willing ally and skill will you follow?",
+        "Match the ally’s activity and pace. They need expert or better in the skill. Even untrained, you can use your level for proficiency. Add +2 circumstance for expert, +3 for master or +4 for legendary.", { matchExpert: true }),
     activity("hustle", "Hustle", "double", 438, "How long will the party push the pace?",
         "Multiply the lowest Constitution modifier in the group by 10 minutes, with a minimum of 10 minutes.", { hex: false }),
     activity("investigate", "Investigate", "half", 439, "What clue are you looking for, and which skill could explain it?",
@@ -22,6 +25,18 @@ export const activities = [
         "Check for the party’s +1 circumstance bonus to initiative when the next encounter begins."),
     activity("search", "Search", "half", 439, "Which surfaces or hiding places get your attention?",
         "For thorough coverage, cap travel at 300 feet per minute, or 150 to check before entering a space.", { stat: "perception", secret: true }),
+    activity("sustain-an-effect", "Sustain an Effect", "half", 439, "Which sustained effect are you maintaining?",
+        "Check the effect’s duration. Most last up to 10 minutes of sustaining. Complex decisions can cause fatigue at the GM’s discretion."),
+    activity("track", "Track", "half", 246, "Whose trail are you following?",
+        "Requires trained Survival. Roll when picking up the trail, then hourly or when the trail changes significantly.", { stat: "survival" }),
+    activity("cover-tracks", "Cover Tracks", "half", 246, "Whose trail are you concealing?",
+        "Requires trained Survival. You make no check. Anyone following the trail uses the higher of your Survival DC and the usual Track DC."),
+    activity("sense-direction", "Sense Direction", "stationary", 246, "What landmark or direction are you trying to find?",
+        "The GM sets the time, usually about a minute. Typically check once a day. Without a compass, take a −2 item penalty.", { minutes: 1, stat: "survival", secret: true }),
+    activity("refocus", "Refocus", "stationary", 298, "How do you renew your connection to your focus magic?",
+        "You need a focus pool. Normally regain 1 Focus Point after 10 minutes. The GM can allow compatible tasks to overlap.", { minutes: 10 }),
+    activity("subsist", "Subsist", "stationary", 232, "How will you secure food and shelter?",
+        "Use Survival in the wild or Society in a settlement. In hexploration, apply the −5 penalty for Subsisting after exploration (GM Core pp. 208–209).", { interval: false }),
     activity("repair", "Repair", "stationary", 236, "Which damaged item will you put on the work surface?",
         "Use both hands and a repair toolkit. The GM sets the Crafting DC. A destroyed item is beyond Repair.", { minutes: 10, stat: "crafting" }),
     activity("treat-wounds", "Treat Wounds", "stationary", 242, "Which injured living creature will you treat?",
@@ -31,9 +46,9 @@ export const activities = [
     activity("reconnoiter", "Reconnoiter", "normal", 208, "Which part of this hex will the group survey first?",
         "Use the terrain’s Travel cost without a road discount. Reveal obvious features and check for hidden sites separately.", { book: "GM Core", group: true }),
     activity("fortify-camp", "Fortify Camp", "stationary", 208, "Which approaches to camp need protection?",
-        "Usually trained or expert DC. On success, camp watchers and defenders get +2 circumstance to initiative and Perception to Seek approaching intruders.", { book: "GM Core", stat: "crafting" }),
+        "Usually trained or expert DC. On success, camp watchers and defenders get +2 circumstance to initiative and Perception to Seek approaching intruders.", { book: "GM Core", interval: false, stat: "crafting" }),
     activity("map-the-area", "Map the Area", "stationary", 208, "Which landmark will you use as a reference?",
-        "Reconnoiter first. Usually trained or expert DC. A successful map lowers navigation DCs here by 2.", { book: "GM Core", stat: "survival" }),
+        "Reconnoiter first. Usually trained or expert DC. A successful map lowers navigation DCs here by 2.", { book: "GM Core", interval: false, stat: "survival" }),
 ];
 
 // Original prompts. Outcomes are GM suggestions and never change the clock or actors by themselves.
