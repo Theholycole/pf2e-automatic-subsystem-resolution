@@ -148,3 +148,20 @@
 .pf2e-ss h4 { font-family: inherit; }
 .pf2e-ss > [data-form]:first-child { margin-top: 0; }
 .pf2e-subsystem-hint { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 9999; padding: 8px 14px; background: #193f42; color: white; border-top: 3px solid #c99749; border-radius: 4px; pointer-events: none; }
+
+/* Ritual casting and setup */
+.pf2e-ss.ss-ritual progress {
+    width: 100%;
+    accent-color: var(--ss-teal);
+    height: .8rem;
+}
+.pf2e-ss.ss-ritual .ss-approach {
+    border-inline-start: 3px solid var(--ss-teal);
+    padding-inline-start: .75rem;
+    margin-block: .75rem;
+}
+.pf2e-ss.ss-ritual details { margin-top: .45rem; }
+.pf2e-ss.ss-ritual summary { color: var(--ss-teal); cursor: pointer; }
+.pf2e-ss.ss-ritual .ss-row > label:not(.ss-check) { flex: 1 1 9rem; min-width: 0; }
+.pf2e-ss.ss-ritual .ss-row { align-items: end; }
+.pf2e-ss.ss-ritual .ss-panel > p { white-space: pre-line; }

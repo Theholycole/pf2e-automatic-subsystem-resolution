@@ -80,6 +80,12 @@ export const history = ({ title, entries }) => `<section class="pf2e-ss ss-histo
 const STEPS = { interval: "Time passed", hex: "Hexploration activity", march: "Forced march", enter: "Entered a hex", map: "Mapped the hex", share: "Shared with players", day: "Day ended", propose: "Player's idea", project: "Project added", schedule: "Days booked", pause: "Days freed", advance: "Days advanced", result: "Result recorded", finish: "Work finished", bill: "Living costs", settle: "Confirmed on the sheet", initiative: "Initiative", focus: "Focus changed", second: "Chose to act second", tie: "Tie settled", next: "Next round", end: "Duel ended", days: "Days passed", group: "Group added", favor: "Favor or disservice", reputation: "Standing corrected", organization: "Organization founded", recruit: "Followers changed", base: "Base chosen", thread: "Thread opened", close: "Thread closed", show: "Shown or hidden", note: "Note" };
 // names: actor ids to names; titles: project, group and thread ids to names.
 export function describe(e, names = {}, titles = {}) {
+    const ritual = { time: "Casting time advanced", assign: e.actor ? "Caster assigned" : "Caster removed", waive: "Check waived", check: "Secondary check", cost: "Components ready", primary: "Primary check", tell: "Told players", end: "Ritual stopped" };
+    if (Object.hasOwn(ritual,e.type) && !(e.type === "end" && e.why)) {
+        const detail = [ritual[e.type], e.check, names[e.actor], e.stat && words(e.stat.replace(/^lore:(.*)$/, "$1 Lore")), e.degree && words(e.degree.replace(/([A-Z])/g," $1").toLowerCase()), e.amount && "+" + e.amount];
+        return { id:e.id, what:detail.filter(Boolean).join(" · "), note:e.read ?? "" };
+    }
     const more = [names[e.actor ?? e.data?.actor], titles[e.project ?? e.item ?? e.group ?? e.thread ?? e.target] ?? e.data?.title ?? e.data?.name ?? e.title, e.minutes && `${e.minutes} minutes`, e.days && `${e.days} ${e.days === 1 ? "day" : "days"}`, e.degree && words(e.degree.replace(/([A-Z])/g, " $1").toLowerCase()), e.activity && words(e.activity), e.hex?.terrain && words(e.hex.terrain), e.type === "show" && (e.on ? "Shown" : "Hidden"), e.delta && `${e.delta > 0 ? "+" : "−"}${Math.abs(e.delta)}`, e.kind && words(e.kind), e.base].filter(Boolean);
     return { id: e.id, what: [STEPS[e.type] ?? words(e.type), ...more].join(" · "), note: [e.reason, e.read, e.gm].filter(Boolean).join(" ") };
 }
+export { ritualPickForm, readRitualPick, ritualForm, readRitual } from "./ritual-forms.js";
