@@ -76,7 +76,7 @@ function leader(s,names,statLabel,gm,canRoll) {
 }
 
 export function ritual({state:s,names={},people=[],statLabel=stat,outcome,saveDC,onSheet}) {
-    return root("ritual",label(s) + row(btn("ritualHistory","History"),btn("ritualTell","Tell players"),
+    return root("ritual",label(s) + row(btn("ritualTell","Tell players"),
         onSheet ? btn("ritualCard","Post spell card") : "",finished(s) ? "" : btn("ritualEnd","Stop ritual")) +
         replayFeedback(s.ignored) + line(s.read) + row(esc(s.target.name),s.target.level!=null ? badge("Level "+s.target.level) : "",
             saveDC!=null ? badge("Effect save DC "+saveDC) : "") +

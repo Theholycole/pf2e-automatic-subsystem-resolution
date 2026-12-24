@@ -104,3 +104,14 @@ test("ritual history identifies corrections and distinguishes a duel ending",()=
     assert.equal(describe({type:"end",why:"yield"}).what,"Duel ended");
     assert.equal(describe({type:"tell",read:"Done"}).note,"Done");
 });
+
+test("the shell owns Edit and History, and Assign offers available people outside the ritual",()=>{
+    const state = replay(setup,[{id:"unassign",type:"assign",check:"c1",actor:null}]);
+    const html = ritual({state,names,people});
+    assert.doesNotMatch(html,/data-do="(?:ritualEdit|ritualHistory|history)"/);
+    const roster = html.match(/<select[^>]*name="actor"[^>]*>(.*?)<\/select>/s)[1];
+    assert.match(roster,/value="d"[^>]*>Dwight/);
+    assert.match(roster,/value="b"[^>]*>Bea &lt;b&gt;/);
+    assert.doesNotMatch(roster,/value="[ac]"/);
+    assert.match(html,/data-do="ritualAssign" data-check="c1"/);
+});
