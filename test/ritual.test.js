@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { draftSetup, outcomeHTML, readCost, readPrimary, readRitual, readSecondary, readTable, readTime } from "../src/ritual/read.js";
 import { replay, rollFor } from "../src/ritual/replay.js";
 import { publicView } from "../src/ritual/view.js";
-import { addEvent, changeSetup, currentSetup, membersOf, newRecord, replaceRoll, publicRecord, stateOf, undoCost } from "../src/records/index.js";
+import { addEvent, changeSetup, currentSetup, membersOf, newRecord, replaceRoll, sameSetup, publicRecord, stateOf, undoCost } from "../src/records/index.js";
 
 const stats = (text, n) => readSecondary(text, n).map((g) => g.options.map((o) => o.stat).join("|"));
 const spell = (over = {}) => ({ uuid: "U", name: "Test Rite", system: { level: { value: 2 }, time: { value: "1 day" }, cost: { value: "rare oils worth 10 gp × the target's level" }, target: { value: "1 creature" }, description: { value: "" },
@@ -128,3 +128,8 @@ test("A step keeps what it was for: the caster, the time unit and the components
 });
 test("A record goes by the ritual's own name, also after a rename", () => { const r = made({ name: "New" }); assert.equal(r.title, "New"); assert.equal(publicRecord(changeSetup(r, setup({ name: "Newer" })), ["B"]).title, "Newer"); });
 test("Text inside a secret block isn't taken for a result", () => assert.equal(outcomeHTML('<section class="secret" id="x"><p><strong>Success</strong> Hidden.</p></section><p><strong>Success</strong> Seen.</p>', "success"), "<p><strong>Success</strong> Seen.</p>"));
+test("An editor opened before someone else's change no longer matches, but one opened before a compatible step does", () => {
+    const r = made(), opened = currentSetup(r); assert.equal(sameSetup(r, JSON.parse(JSON.stringify(opened))), true);
+    assert.equal(sameSetup(all(r, ev("assign", { check: "c1", actor: "E" })), opened), false); assert.equal(sameSetup(changeSetup(r, { ...opened, secret: true }), opened), false); assert.equal(sameSetup(r, undefined), false);
+    const later = all(r, ev("time", { amount: 1 })); assert.equal(sameSetup(later, opened), true); assert.equal(stateOf(changeSetup(later, { ...opened, name: "New" })).elapsed, 1);
+});

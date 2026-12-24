@@ -7,7 +7,7 @@ import { fighters, partyLevel, publicName, sheets } from "./party.js";
 import { readRoll, rollTagged, statLabel, statisticFor } from "./rolls.js";
 import { Refused } from "../src/engine/commands.js";
 import { readLog } from "../src/engine/log.js";
-import { KINDS, addEvent, changeSetup, currentSetup, membersOf, newRecord, publicRecord, replaceRoll, stateOf, undoCost } from "../src/records/index.js";
+import { KINDS, addEvent, changeSetup, currentSetup, membersOf, newRecord, publicRecord, replaceRoll, sameSetup, stateOf, undoCost } from "../src/records/index.js";
 import { events as journeyEvents } from "../src/content/exploration.js";
 import { events as leadEvents } from "../src/content/leadership.js";
 import { offers } from "../src/content/downtime.js";
@@ -15,7 +15,7 @@ import { change } from "../src/campaign/reputation.js";
 import { settlement } from "../src/downtime/replay.js";
 import { coins, words } from "../src/ui/parts.js";
 import { TRADITIONS } from "../src/duel/rules.js";
-import { allRituals, draftFor, issuePlan, openPublicRoll, outcomeFor, rollRitual, saveDC, sheetCopy, startRituals, stepFrom } from "./rituals.js";
+import { allRituals, draftFor, dropPlans, issuePlan, openPublicRoll, outcomeFor, rollRitual, saveDC, sheetCopy, startRituals, stepFrom } from "./rituals.js";
 
 import * as UI from "../src/ui/index.js";
 import * as F from "../src/ui/forms.js";
@@ -45,14 +45,19 @@ async function fill(title, draw, submit, ok = "Save") {
 const gmRecord = (id) => read(id) ?? (() => { throw new Refused("That record is gone."); })();
 const store = (id, work) => queued(id, async () => { const next = work(gmRecord(id)); await write(next); return null; });
 ops.set("recordCreate", { run: ({ kind, title, setup }) => create(newRecord({ kind, title, setup })) });
-ops.set("recordEvent", { run: ({ record, event }) => store(record, (r) => addEvent(r, { ...event, id: newId() })) });
+ops.set("recordEvent", { run: ({ record, event }) => store(record, (r) => {
+    const next = addEvent(r, { ...event, id: newId() });
+    if (r.kind === "ritual" && ["check", "primary"].includes(event.type)) dropPlans(record, event.check);
+    return next;
+}) });
 ops.set("recordShare", { run: ({ record, on }) => store(record, (r) => ({ ...r, live: on === true })) });
-// A ritual can be corrected as long as every step already taken still counts.
-ops.set("recordSetup", { run: ({ record, setup }) => store(record, (r) => {
+// A ritual can be corrected as long as every step already taken still counts. opened: the setup the editor started from. If someone changed it since, nothing is saved.
+ops.set("recordSetup", { run: async ({ record, opened, setup }) => { let stale = false; await store(record, (r) => {
+    if (stale = !sameSetup(r, opened)) return r;
     const next = changeSetup(r, setup);
     if (setup.secret && !r.setup.secret && openPublicRoll(r.id)) ui.notifications.warn("Someone may already have the primary check open as a public roll. It won't count, but its card would be public.");
     return next;
-}) });
+}); return stale ? "stale" : null; } });
 // What a ritual roll needs. Players get the DC only as they roll, and only for a character they play.
 ops.set("ritualRoll", { player: true, run: ({ record, check, stat }, user) => {
     const r = gmRecord(record);
@@ -94,7 +99,7 @@ async function ritualRolled(id, roll, message) {
     await attemptText(() => store(id, (r) => {
         const { gm, owns } = byOf(message.author);
         const found = stepFrom(r, roll, message, (actor) => gm || (r.live && owns(actor))); if (!found) return r;
-        const next = addEvent(r, found); step = found; return next;
+        const next = addEvent(r, found); dropPlans(id, found.check); step = found; return next;
     }));
     const held = step?.type === "primary" ? read(id) : null, s = held ? stateOf(held) : null;
     if (!s?.result || s.result.rolled === s.result.final) return;
@@ -181,10 +186,10 @@ const ACTIONS = {
         duelEnd: async (w, d) => { if (await sure("End the duel", `<p>${d.winner ? `${esc(actorName(d.winner))} wins?` : "Call it a draw?"}</p>`)) await w.add({ type: "end", why: d.why, winner: d.winner ?? null }); }
     },
     ritual: {
-        ritualTime: (w, d) => w.add({ type: "time", amount: whole(d.amount), unit: w.state.time.unit }), ritualAssign: (w, d) => w.add({ type: "assign", check: d.check, actor: d.actor || null }),
+        ritualTime: (w, d) => w.add({ type: "time", amount: whole(d.amount), unit: d.unit }), ritualAssign: (w, d) => w.add({ type: "assign", check: d.check, actor: d.actor || null }),
         ritualWaive: async (w, d) => { if (await sure("No check", "<p>Go on without this secondary check? It neither helps nor hinders.</p>")) await w.add({ type: "waive", check: d.check }); },
         ritualRoll: (w, d, event) => rollCheckOf(w.scene, d, event),
-        ritualResult: (w, d) => w.add(d.check ? { type: "check", check: d.check, stat: d.stat || w.state.checks.find((c) => c.id === d.check)?.stats[0], degree: d.degree, actor: w.state.checks.find((c) => c.id === d.check)?.actor } : { type: "primary", degree: d.degree, actor: w.state.primary.actor, stat: w.state.primary.stat }),
+        ritualResult: (w, d) => w.add(d.check ? { type: "check", check: d.check, stat: d.stat, degree: d.degree, actor: d.actor } : { type: "primary", degree: d.degree, actor: d.actor, stat: d.stat }),
         ritualCost: async (w) => { const c = w.state.cost; if (await sure("Components ready", `<p>${esc(c.text)}${c.cp ? ` (${coins(c.cp)})` : ""}</p><p>The ritual uses them up when the primary check is rolled. Take them off the character's sheet yourself.</p>`)) await w.add({ type: "cost", cost: { text: c.text ?? "", cp: c.cp ?? null } }); },
         ritualEnd: (w) => fill("Stop the ritual", (x) => F.wordsForm({ ...x, label: "What players see, if anything" }), (f) => w.add({ type: "end", read: f.read ?? "" }), "Stop"),
         ritualTell: (w) => fill("Tell the players", (x) => F.wordsForm({ ...x, label: "Every player will see this" }), (f) => w.add({ type: "tell", read: f.read ?? "" }), "Share"),
@@ -289,9 +294,14 @@ async function newRitual() {
     if (!(await fill("New ritual", (x) => F.ritualPickForm({ ...x, rituals, people }), async (f) => { read = await draftFor(F.readRitualPick(f)); }, "Next"))) return null;
     return fill(read.ritual.name, (x) => F.ritualForm({ ...x, draft: read.draft, ritual: read.ritual, people, statLabel }), (f) => ask("recordCreate", { kind: "ritual", title: read.ritual.name, setup: F.readRitual(f, read.draft) }), "Create");
 }
-async function editRitual(record) {
-    const people = fighters().map((p) => ({ ...p, level: game.actors.get(p.id).level })), draft = { notes: [], setup: currentSetup(record) };
-    return fill(record.title, (x) => F.ritualForm({ ...x, draft, ritual: null, people, statLabel }), (f) => ask("recordSetup", { record: record.id, setup: F.readRitual(f, draft) }));
+async function editRitual({ id }) {
+    for (;;) {
+        const record = read(id); if (!record) throw new Refused("That record is gone.");
+        const people = fighters().map((p) => ({ ...p, level: game.actors.get(p.id).level })), opened = currentSetup(record), draft = { notes: [], setup: opened };
+        const got = await fill(record.title, (x) => F.ritualForm({ ...x, draft, ritual: null, people, statLabel }), (f) => ask("recordSetup", { record: id, opened, setup: F.readRitual(f, draft) }));
+        if (got !== "stale") return got;
+        ui.notifications.warn("Someone changed the ritual while you were editing it. Here it is as it is now. Make your changes again.");
+    }
 }
 // Asks for what a new record needs. Resolves to its id, or null.
 export function newRecordForm(kind) {

@@ -60,6 +60,8 @@ export function currentSetup(record) {
     const s = stateOf(record), setup = structuredClone(record.setup);
     return { ...setup, helpers: [...s.helpers], checks: setup.checks.map((c) => ({ ...c, actor: s.checks.find((x) => x.id === c.id).actor })) };
 }
+// Whether an editor opened with this setup still shows the ritual as it is.
+export const sameSetup = (record, opened) => JSON.stringify(currentSetup(record)) === JSON.stringify(opened);
 // A new setup for the same steps, refused if any of them would stop counting. It says who has each part, so earlier assignments fold into it.
 export function changeSetup(record, setup) {
     if (record.kind !== "ritual") throw new Refused("Only a ritual can be edited.");

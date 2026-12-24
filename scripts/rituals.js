@@ -74,6 +74,8 @@ export function issuePlan(r, user, check, stat, may) {
     const id = newId(); plans.set(id, { record: r.id, user, plan });
     return { ...plan, id };
 }
+// Once a check is settled, no other roll for it counts, even if that result is undone later.
+export function dropPlans(record, check) { for (const [id, p] of plans) if (p.record === record && p.plan.check === (check || null)) plans.delete(id); }
 export const openPublicRoll = (record) => [...plans.values()].some((p) => p.record === record && !p.plan.check && !p.plan.secret && !p.plan.private);
 export const rollRitual = (record, plan, { event = null, skipDialog } = {}) => rollTagged(game.actors.get(plan.actor), {
     stat: plan.stat, dc: { value: plan.dc, visible: plan.showDC }, secret: plan.secret, private: plan.private, title: plan.title, event, skipDialog,

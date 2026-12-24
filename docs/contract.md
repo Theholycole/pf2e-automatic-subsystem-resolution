@@ -310,9 +310,9 @@ The primary check waits for the casting time, every secondary check (rolled or w
 
 `addEvent` stamps each step with what it was for: `time` its `unit`, `cost` its `{ text, cp }`, `check` its `actor`, `primary` its `actor` and `stat`. A step whose stamp no longer fits doesn't count. Undoing a step also adds a `void` for everything that depended on it, so a later edit can't bring those back.
 
-`currentSetup(record)` is the setup with everyone in the part they have now, and `changeSetup(record, setup)` saves an edit. It folds earlier assignments into the setup, renames the record, and refuses an edit that would make any step stop counting, or any edit once the ritual is over.
+`currentSetup(record)` is the setup with everyone in the part they have now, and `changeSetup(record, setup)` saves an edit. It folds earlier assignments into the setup, renames the record, and refuses an edit that would make any step stop counting, or any edit once the ritual is over. The `recordSetup` command also takes `opened`, the setup the editor started from. If `sameSetup(record, opened)` no longer holds, nothing is saved and the editor reopens with the current values. Steps like time passing don't count as a change.
 
-A roll starts with a one-use plan from the active GM's client (`ritualRoll`). The finished card counts only when its author, actor, statistic, DC and single d20 match the plan, and the check would still get the same plan now. Otherwise the GM is asked for a new roll. Plans are kept in memory, so a roll left open while the GM reloads has to be made again.
+A roll starts with a one-use plan from the active GM's client (`ritualRoll`). The finished card counts only when its author, actor, statistic, DC and single d20 match the plan, and the check would still get the same plan now. Otherwise the GM is asked for a new roll. Settling a check drops every other plan for it. Plans are kept in memory, so a roll left open while the GM reloads has to be made again.
 
 ### State
 

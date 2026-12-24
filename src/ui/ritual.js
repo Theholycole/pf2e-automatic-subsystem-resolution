@@ -15,7 +15,7 @@ function progress(s, gm) {
     return panel(finished(s) ? "Casting record" : left ? count(left,unit) + " left" : "Casting time complete",
         `<progress value="${esc(s.elapsed)}" max="${esc(amount)}" aria-label="Casting time"></progress>` +
         row(esc(count(s.elapsed,unit) + " of " + count(amount,unit)), unit === "days" ? badge("8 hours per day") : "") +
-        (gm && !finished(s) && left ? form(row(number("amount",words(unit),1,1,left,"casting"),btn("ritualTime","Advance time"))) : "") +
+        (gm && !finished(s) && left ? form(row(number("amount",words(unit),1,1,left,"casting"),btn("ritualTime","Advance time",{unit}))) : "") +
         (cost.text || cost.cp ? row(esc(cost.text),cost.cp ? badge(coins(cost.cp)) : "",badge(s.status === "done" ? "Components used" : ready ? "Components ready" : "Components needed"),
             gm && !ready && !finished(s) ? btn("ritualCost","Mark ready") : "") : ""));
 }
@@ -28,7 +28,7 @@ function controls(c, gm, statLabel) {
         btn("ritualRoll",choice ? "Roll check" : "Roll " + statLabel(c.stats[0]),data,true)) +
         (gm ? `<details><summary>Enter a result by hand</summary>${row(
             select("degree","Rolled degree","success",DEGREES.map(k=>[k,words(k)]),scope),
-            btn("ritualResult","Record",data))}</details>` : ""));
+            btn("ritualResult","Record",{...data,actor:c.actor}))}</details>` : ""));
 }
 
 function secondary(s, names, statLabel, people, mine) {
