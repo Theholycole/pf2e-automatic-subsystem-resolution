@@ -1,4 +1,4 @@
-// Journeys, downtime, duels and the campaign in Foundry: storage, the players' private copies, rolls and the windows. The rules are in src/records/.
+// Journeys, downtime, duels, rituals and the campaign in Foundry: storage, the players' private copies, rolls and the windows. The rules are in src/records/.
 import { MODULE_ID, RECORD_FLAG, SOCKET, isActiveGM, newId } from "./const.js";
 import { ask, attemptText, byOf, ops, queued, send } from "./play.js";
 import { storeOf } from "./store.js";
@@ -7,7 +7,7 @@ import { fighters, partyLevel, publicName, sheets } from "./party.js";
 import { readRoll, rollTagged, statLabel, statisticFor } from "./rolls.js";
 import { Refused } from "../src/engine/commands.js";
 import { readLog } from "../src/engine/log.js";
-import { KINDS, addEvent, membersOf, newRecord, publicRecord, replaceRoll, stateOf, undoCost } from "../src/records/index.js";
+import { KINDS, addEvent, changeSetup, membersOf, newRecord, publicRecord, replaceRoll, stateOf, undoCost } from "../src/records/index.js";
 import { events as journeyEvents } from "../src/content/exploration.js";
 import { events as leadEvents } from "../src/content/leadership.js";
 import { offers } from "../src/content/downtime.js";
@@ -15,6 +15,7 @@ import { change } from "../src/campaign/reputation.js";
 import { settlement } from "../src/downtime/replay.js";
 import { coins } from "../src/ui/parts.js";
 import { TRADITIONS } from "../src/duel/rules.js";
+import { allRituals, draftFor, outcomeFor, planRoll, rollRitual, saveDC, sheetCopy, stepFrom } from "./rituals.js";
 
 import * as UI from "../src/ui/index.js";
 import * as F from "../src/ui/forms.js";
@@ -46,6 +47,16 @@ const store = (id, work) => queued(id, async () => { const next = work(gmRecord(
 ops.set("recordCreate", { run: ({ kind, title, setup }) => create(newRecord({ kind, title, setup })) });
 ops.set("recordEvent", { run: ({ record, event }) => store(record, (r) => addEvent(r, { ...event, id: newId() })) });
 ops.set("recordShare", { run: ({ record, on }) => store(record, (r) => ({ ...r, live: on === true })) });
+// A ritual can be corrected as long as every step already taken still counts.
+ops.set("recordSetup", { run: ({ record, setup }) => store(record, (r) => changeSetup(r, setup)) });
+// What a ritual roll needs. Players get the DC only as they roll, and only for a character they play.
+ops.set("ritualRoll", { player: true, run: ({ record, check, stat }, user) => {
+    const r = gmRecord(record);
+    if (r.kind !== "ritual" || (!user.isGM && !r.live)) throw new Refused("That ritual isn't open.");
+    const plan = planRoll(stateOf(r), check, stat);
+    if (!byOf(user).gm && !byOf(user).owns(plan.actor)) throw new Refused("That isn't your character's check.");
+    return plan;
+} });
 ops.set("recordViews", { player: true, run: (args, user) => { sendRecords([user]); return null; } });
 ops.set("recordPropose", { player: true, run: ({ record, actor, text }, user) => store(record, (r) => {
     if (!r.live || r.kind !== "downtime") throw new Refused("That downtime isn't open to ideas.");
@@ -71,14 +82,19 @@ async function rollWork(record, project, event) {
 // A roll belongs to the round it was made in, even if it arrives late.
 const roundOf = (id) => (game.user.isGM ? stateOf(read(id)) : recordViews.get(id).view).round;
 export const rollInitiative = (record, actor, stat, { event = null, skipDialog } = {}) => rollTagged(game.actors.get(actor), { stat, private: true, title: "Dueling initiative", tag: ["record", record, "initiative", actor, newId(), stat, String(roundOf(record))], event, skipDialog });
+async function rollCheckOf(record, d, event) { const plan = await ask("ritualRoll", { record, check: d.check || null, stat: d.stat || null }); return rollRitual(record, d.check, plan, { event }); }
 const trained = (actor, stat) => (statisticFor(actor, stat)?.rank ?? 0) > 0;
 async function onRoll(message) {
     if (!isActiveGM()) return;
     const roll = readRoll(message);
     if (roll?.tag[0] !== "record") return;
     const [, id, what, about, attempt, stat, round] = roll.tag;
-    if (!message.author?.isGM && !(what === "initiative" && read(id)?.live && byOf(message.author).owns(about))) return;
+    const ritual = what === "ritual", roller = what === "initiative" ? about : ritual ? roll.tag[6] : null;
+    if (!message.author?.isGM && !(roller && read(id)?.live && byOf(message.author).owns(roller))) return;
+    // Hero Points and other fortune effects can't change a ritual's checks.
+    if (ritual && roll.reroll) { ui.notifications.warn("Fortune effects can't change a ritual's checks, so the first roll stands. To use this one, undo the first in the ritual's history and enter the result."); return; }
     await attemptText(() => store(id, (r) => {
+        if (ritual) return addEvent(r, stepFrom(stateOf(r), roll, message));
         if (what === "initiative") {
             const event = { total: roll.total, messageId: message.id };
             if (roll.reroll) return replaceRoll(r, attempt, { ...event, id: `${attempt}-${newId()}` });
@@ -146,6 +162,17 @@ const ACTIONS = {
         duelSecond: (w, d) => w.add({ type: "second", actor: d.actor }), duelTie: (w, d) => w.add({ type: "tie", actor: d.first }), duelNext: (w) => w.add({ type: "next" }),
         duelEnd: async (w, d) => { if (await sure("End the duel", `<p>${d.winner ? `${esc(actorName(d.winner))} wins?` : "Call it a draw?"}</p>`)) await w.add({ type: "end", why: d.why, winner: d.winner ?? null }); }
     },
+    ritual: {
+        ritualTime: (w, d) => w.add({ type: "time", amount: whole(d.amount) }), ritualAssign: (w, d) => w.add({ type: "assign", check: d.check, actor: d.actor || null }),
+        ritualWaive: async (w, d) => { if (await sure("No check", "<p>Go on without this secondary check? It neither helps nor hinders.</p>")) await w.add({ type: "waive", check: d.check }); },
+        ritualRoll: (w, d, event) => rollCheckOf(w.scene, d, event),
+        ritualResult: (w, d) => w.add(d.check ? { type: "check", check: d.check, stat: d.stat || w.state.checks.find((c) => c.id === d.check)?.stats[0], degree: d.degree } : { type: "primary", degree: d.degree }),
+        ritualCost: async (w) => { const c = w.state.cost; if (await sure("Components ready", `<p>${esc(c.text)}${c.cp ? ` (${coins(c.cp)})` : ""}</p><p>The ritual uses them up when the primary check is rolled. Take them off the character's sheet yourself.</p>`)) await w.add({ type: "cost" }); },
+        ritualEnd: (w) => fill("Stop the ritual", (x) => F.wordsForm({ ...x, label: "What players see, if anything" }), (f) => w.add({ type: "end", read: f.read ?? "" }), "Stop"),
+        ritualTell: (w) => fill("Tell the players", (x) => F.wordsForm({ ...x, label: "Every player will see this" }), (f) => w.add({ type: "tell", read: f.read ?? "" }), "Share"),
+        ritualCard: async (w) => { const s = w.state, item = sheetCopy(s); if (!item) throw new Refused("The ritual isn't on the leader's sheet."); await item.toMessage(null, { data: { castRank: s.rank } }); },
+        ritualEdit: (w) => editRitual(w.record), ritualHistory: (w) => w.history()
+    },
     campaign: {
         campaignDays: async (w, d) => {
             if (Number(d.day) !== w.state.day) throw new Refused("The day has changed. Check it and try again.");
@@ -176,6 +203,7 @@ const ACTIONS = {
 const SCREENS = {
     journey: (w) => UI.journey({ state: w.state, names: w.names, assignments: w.state.tasks, level: partyLevel(), statLabel }),
     downtime: (w) => UI.downtime({ state: w.state, names: w.names }), duel: (w) => UI.duel({ state: w.state, names: w.names, statLabel }),
+    ritual: (w) => UI.ritual({ state: w.state, names: w.names, people: fighters(), statLabel, outcome: outcomeFor(w.state, () => w.rendered && w.render()), saveDC: saveDC(w.state), onSheet: !!sheetCopy(w.state) }),
     campaign: (w) => UI.campaign({ state: w.state, level: partyLevel(), statLabel })
 };
 const button = (name, label, data = "") => `<button type="button" data-do="${name}"${data}>${label}</button>`;
@@ -189,11 +217,11 @@ class RecordWindow extends SubsystemWindow {
     html() {
         const r = this.record;
         if (this.past) {
-            const s = this.state, titles = Object.fromEntries([...(s.projects ?? []), ...(s.groups ?? []), ...(s.threads ?? [])].map((x) => [x.id, x.title ?? x.name]));
+            const s = this.state, titles = Object.fromEntries([...(s.checks ?? []).map((c) => ({ id: c.id, title: c.stats.map(statLabel).join(" or ") })), ...(s.projects ?? []), ...(s.groups ?? []), ...(s.threads ?? [])].map((x) => [x.id, x.title ?? x.name]));
             return F.history({ title: r.title, entries: readLog(r.events).live.map((e) => F.describe(e, this.names, titles)) });
         }
         const map = r.kind === "journey" && !this.state.mapped && this.state.scouted >= this.state.scoutCost ? button("journeyMap", "Mark hex as mapped") : "";
-        const bar = `<div class="ss-row ss-record">${button("share", r.live ? "Stop sharing" : "Share with players", ` data-on="${!r.live}"`)}${["journey", "duel"].includes(r.kind) ? button("history", "History") : ""}${map}</div>`;
+        const bar = `<div class="ss-row ss-record">${button("share", r.live ? "Stop sharing" : "Share with players", ` data-on="${!r.live}"`)}${["journey", "duel"].includes(r.kind) ? button("history", "History") : ""}${r.kind === "ritual" && !this.state.result && !this.state.ended ? button("ritualEdit", "Edit") : ""}${map}</div>`;
         return SCREENS[r.kind](this).replace(/<\/header>/, `</header>${bar}`);
     }
     async act(name, d, event) {
@@ -214,7 +242,7 @@ class RecordWindow extends SubsystemWindow {
 }
 const CARDS = {
     journey: (v, more) => UI.journeyPlayer({ view: v.view, ...more }), downtime: (v, more) => UI.downtimePlayer({ view: v.view, ...more }),
-    duel: (v, more) => UI.duelPlayer({ view: v.view, ...more, statLabel }), campaign: (v) => UI.campaignPlayer({ view: { ...v.view, title: v.title } })
+    duel: (v, more) => UI.duelPlayer({ view: v.view, ...more, statLabel }), ritual: (v, more) => UI.ritualPlayer({ view: v.view, ...more, statLabel }), campaign: (v) => UI.campaignPlayer({ view: { ...v.view, title: v.title } })
 };
 class PlayerRecordWindow extends SubsystemWindow {
     static DEFAULT_OPTIONS = { position: { width: 520, height: 640 } };
@@ -224,6 +252,7 @@ class PlayerRecordWindow extends SubsystemWindow {
     async act(name, d, event) {
         if (name === "downPropose") return ask("recordPropose", { record: this.scene, actor: d.actor, text: d.text });
         if (name === "duelRoll") return rollInitiative(this.scene, d.actor, d.stat, { event });
+        if (name === "ritualRoll") return rollCheckOf(this.scene, d, event);
         throw new Error(`No action ${name}`);
     }
     _onClose(options) { super._onClose(options); open.delete(this.scene); }
@@ -235,9 +264,20 @@ export function openRecord(id) {
 }
 export const listRecords = () => (game.user.isGM ? all() : [...recordViews.values()]).map((r) => ({ id: r.id, kind: r.kind, title: r.title, note: game.user.isGM ? (r.live ? "Shared with players" : "Hidden from players") : "Shared with you" }));
 export async function removeRecord(id) { await entryOf(id)?.delete(); }
+// Two steps: which ritual, then everything read from it, for the GM to check and change.
+async function newRitual() {
+    const people = fighters().map((p) => ({ ...p, level: game.actors.get(p.id).level })), rituals = await allRituals(people); let read = null;
+    if (!(await fill("New ritual", (x) => F.ritualPickForm({ ...x, rituals, people }), async (f) => { read = await draftFor(F.readRitualPick(f)); }, "Next"))) return null;
+    return fill(read.ritual.name, (x) => F.ritualForm({ ...x, draft: read.draft, ritual: read.ritual, people, statLabel }), (f) => ask("recordCreate", { kind: "ritual", title: read.ritual.name, setup: F.readRitual(f, read.draft) }), "Create");
+}
+async function editRitual(record) {
+    const people = fighters().map((p) => ({ ...p, level: game.actors.get(p.id).level })), draft = { notes: [], setup: record.setup };
+    return fill(record.title, (x) => F.ritualForm({ ...x, draft, ritual: null, people, statLabel }), (f) => ask("recordSetup", { record: record.id, setup: F.readRitual(f, draft) }));
+}
 // Asks for what a new record needs. Resolves to its id, or null.
 export function newRecordForm(kind) {
     if (!Object.hasOwn(KINDS, kind)) throw new Refused("Unknown kind of record.");
+    if (kind === "ritual") return newRitual();
     const people = kind === "duel" ? fighters() : sheets(), made = (title, setup) => ask("recordCreate", { kind, title, setup });
     const forms = {
         journey: [(x) => F.journeyForm({ ...x, roster: people }), (f) => made(f.title, F.readJourney(f, people))],

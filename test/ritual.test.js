@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { draftSetup, outcomeHTML, readCost, readPrimary, readRitual, readSecondary, readTable, readTime } from "../src/ritual/read.js";
 import { replay, rollFor } from "../src/ritual/replay.js";
 import { publicView } from "../src/ritual/view.js";
-import { addEvent, membersOf, newRecord, publicRecord, stateOf, undoCost } from "../src/records/index.js";
+import { addEvent, changeSetup, membersOf, newRecord, publicRecord, stateOf, undoCost } from "../src/records/index.js";
 
 const stats = (text, n) => readSecondary(text, n).map((g) => g.options.map((o) => o.stat).join("|"));
 const spell = (over = {}) => ({ uuid: "U", name: "Test Rite", system: { level: { value: 2 }, time: { value: "1 day" }, cost: { value: "rare oils worth 10 gp × the target's level" }, target: { value: "1 creature" }, description: { value: "" },
@@ -96,4 +96,9 @@ test("Players never get GM notes, private DCs or a secret result", () => {
     assert.deepEqual([v.result, v.status, v.target, v.primary.dc, v.checks[0].dc], [null, "done", "", null, null]); assert.doesNotMatch(text, /PRIVATE|mayor|3000|"ignored"|rolled/);
     assert.deepEqual(publicView(replay(setup(), events)).result, { rolled: "success", final: "failure" }); assert.equal(publicView(replay(setup({ show: { dcs: true } }))).primary.dc, 24);
     let r = newRecord({ kind: "ritual", title: "Rite", setup: setup() }); assert.deepEqual(publicRecord(r, ["B"]).members, ["A", "B", "C", "D"]);
+});
+test("A ritual can be corrected while its steps still count, and a new caster becomes a member", () => {
+    let r = newRecord({ kind: "ritual", title: "Rite", setup: setup() }); r = addEvent(r, ev("assign", { check: "c1", actor: "E" })); assert.deepEqual(membersOf(r), ["A", "B", "C", "D", "E"]);
+    r = addEvent(r, roll("c1", "success")); assert.equal(stateOf(changeSetup(r, setup({ rank: 3 }))).rank, 3);
+    assert.throws(() => changeSetup(r, setup({ checks: [setup().checks[1]] })), /doesn't fit/); assert.throws(() => changeSetup(r, setup({ rank: 1 })), /rank/);
 });

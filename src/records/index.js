@@ -20,20 +20,21 @@ function settleStamp(s, e) {
     return { confirmed };
 }
 // members: who takes part. stamp: what every event of this kind remembers. seen: which members a player hears about.
-const castersOf = (setup) => [...new Set([setup.primary.actor, ...setup.checks.map((c) => c.actor), ...(setup.helpers ?? [])].filter(Boolean))];
+// Whoever started with a part, and whoever has one now.
+const castersOf = (setup, state) => [...new Set([setup, state].flatMap((s) => [s.primary.actor, ...s.checks.map((c) => c.actor), ...(s.helpers ?? [])]).filter(Boolean))];
 const partyOf = (setup) => setup.party.map((m) => m.id);
 export const KINDS = {
     journey: { label: "Journey", replay: journey, members: partyOf, view: (s, r) => journeyView(s, r) },
     downtime: { label: "Downtime", replay: downtime, members: partyOf, stamp: settleStamp, seen: (ids, owned) => ids.filter((id) => owned.includes(id)), view: (s, r, owned) => downtimeView(s, owned) },
     duel: { label: "Duel", replay: duel, stamp: (s) => ({ round: s.round }), members: (setup) => setup.duelists, view: (s, r, owned) => duelView(s, s.duelists.find((d) => owned.includes(d)) ?? null) },
-    ritual: { label: "Ritual", replay: ritual, members: castersOf, view: (s) => ritualView(s) },
+    ritual: { label: "Ritual", replay: ritual, members: (setup, state) => castersOf(setup, state()), view: (s) => ritualView(s) },
     campaign: { label: "Campaign", replay: campaign, members: () => [], view: (s) => campaignView(s) }
 };
 const kindOf = (kind) => (Object.hasOwn(KINDS, kind) ? KINDS[kind] : (() => { throw new Refused("Unknown kind of record."); })());
 const guard = (work) => { try { return work(); } catch (error) { throw error instanceof RangeError ? new Refused(error.message) : error; } };
 
 export const stateOf = (record) => kindOf(record.kind).replay(record.setup, record.events);
-export const membersOf = (record) => kindOf(record.kind).members(record.setup);
+export const membersOf = (record) => kindOf(record.kind).members(record.setup, () => stateOf(record));
 export function newRecord({ kind, title, setup }) {
     guard(() => kindOf(kind).replay(setup, []));
     return { schema: 1, id: null, kind, title: String(title ?? "").trim() || KINDS[kind].label, setup: structuredClone(setup), events: [], live: false };
@@ -47,6 +48,13 @@ export function addEvent(record, added) {
     if (event.type === "void") { if (!readLog(record.events).live.some((e) => e.id === event.target)) throw new Refused("That entry is gone."); return next; }
     const refused = guard(() => skipped(stateOf(record), stateOf(next))).find((x) => x.id === event.id);
     if (refused) throw new Refused(refused.why);
+    return next;
+}
+// A new setup for the same steps, refused if any of them would stop counting.
+export function changeSetup(record, setup) {
+    if (record.kind !== "ritual") throw new Refused("Only a ritual can be edited.");
+    const next = { ...record, setup: structuredClone(setup) }, lost = guard(() => skipped(stateOf(record), stateOf(next)))[0];
+    if (lost) throw new Refused(`That change doesn't fit what has already happened. ${lost.why}`);
     return next;
 }
 // Later entries that stop counting once this one is undone, so the GM can be asked first.
