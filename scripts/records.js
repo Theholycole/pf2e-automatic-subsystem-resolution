@@ -106,7 +106,7 @@ async function onRoll(message) {
     }));
     // PF2e's card shows the die's own result. Say so when a secondary caster has lowered it.
     const held = ritual ? read(id) : null, s = held ? stateOf(held) : null;
-    if (s?.result && s.result.rolled !== s.result.final && held.events.some((e) => e.id === roll.tag[4] && e.type === "primary")) await ChatMessage.create({ content: `<p><strong>${esc(s.name)}</strong>: a secondary caster's critical failure lowers the result to ${esc(words(s.result.final).toLowerCase())}.</p>`, speaker: { alias: "Subsystems" }, ...(s.secret || !held.live ? { whisper: ChatMessage.getWhisperRecipients("GM").map((u) => u.id) } : {}) });
+    if (s?.result && s.result.rolled !== s.result.final && held.events.some((e) => e.id === roll.tag[4] && e.type === "primary")) await ChatMessage.create({ content: `<p><strong>${esc(s.name)}</strong>: ${s.modifier.steps < -1 ? "critical failures on the secondary checks lower" : "a critical failure on a secondary check lowers"} the result to ${esc(words(s.result.final).toLowerCase())}.</p>`, speaker: { alias: "Subsystems" }, ...(s.secret || !held.live ? { whisper: ChatMessage.getWhisperRecipients("GM").map((u) => u.id) } : {}) });
 }
 
 const catalog = { journey: journeyEvents, lead: leadEvents };

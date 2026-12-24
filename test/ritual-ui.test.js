@@ -99,7 +99,7 @@ test("finished secret rituals withhold results, stopped ones have no controls",(
 });
 
 test("ritual history identifies corrections and distinguishes a duel ending",()=>{
-    assert.match(describe(events[2],names).what,/Secondary check · c1 · Bea <b> · Medicine · Critical failure/);
+    assert.match(describe(events[2],names).what,/Secondary check · Bea <b> · Medicine · Critical failure/);
     assert.equal(describe({type:"end"}).what,"Ritual stopped");
     assert.equal(describe({type:"end",why:"yield"}).what,"Duel ended");
     assert.equal(describe({type:"tell",read:"Done"}).note,"Done");

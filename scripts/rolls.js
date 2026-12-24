@@ -16,7 +16,7 @@ export function statisticFor(actor, stat) {
     return new Statistic(actor, { slug, label, domains: ["all", "skill-check", "lore-skill-check", "int-based", "int-skill-check", `${slug}-check`], modifiers: [new game.pf2e.Modifier({ slug: "int", label: game.i18n.localize("PF2E.AbilityInt"), modifier: mod, type: "ability" })], check: { type: "skill-check" } });
 }
 export function statLabel(stat) {
-    if (stat.startsWith("lore:")) { const n = stat.slice(5).trim().replace(/\s+lore$/i, ""); return `${n.charAt(0).toUpperCase()}${n.slice(1)} Lore`; }
+    if (stat.startsWith("lore:")) { const n = stat.slice(5).trim().replace(/\s+lore$/i, ""); return `${n.replace(/(^|\s)\S/g, (c) => c.toUpperCase())} Lore`; }
     const key = CONFIG.PF2E.skills?.[stat]?.label ?? CONFIG.PF2E.saves?.[stat] ?? (stat === "perception" ? "PF2E.PerceptionLabel" : stat);
     return game.i18n.localize(key);
 }

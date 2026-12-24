@@ -9,6 +9,7 @@ Build and run Pathfinder Second Edition's subsystems in Foundry VTT. Pick a kind
 - **Journeys**: travel, camping, hexploration and exploration activities, day by day.
 - **Downtime**: Earn Income, Craft, Retrain, living costs and your own projects, with a confirmation step before anything counts as paid.
 - **Duels**: initiative by round, ties and the ways a duel can end.
+- **Rituals**: pick any ritual PF2e has. The module fills in the casters' checks, DCs, time and cost for you to confirm, carries the secondary results into the primary check and shows the ritual's own text for the result.
 - **Campaign**: reputation, leadership and open story threads.
 - **Vehicles**: drive, run over, ram and lose control on the map. Everyone on the deck comes along.
 - **Siege weapons**: load, aim, launch, ram and move them with a crew. The map shows the area before you commit.
