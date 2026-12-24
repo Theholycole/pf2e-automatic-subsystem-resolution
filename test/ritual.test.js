@@ -152,6 +152,11 @@ test("An unsettled sending holds the result, and a late completion can't land on
     r = addEvent(r, ev("void", { target: "main" })); r = addEvent(r, { id: "main2", type: "primary", degree: "success" }); assert.throws(() => addEvent(r, ev("sent", { key: "k" })), /cleared/); assert.throws(() => addEvent(r, { id: "x", ...sendOf() }), /changed/);
     r = addEvent(r, { id: "send2", ...sendOf({ key: "k2", primary: "main2" }) }); assert.throws(() => addEvent(r, ev("sent", { key: "k" })), /cleared/); assert.equal(stateOf(addEvent(r, ev("sent", { key: "k2", hand: true }))).send.hand, true);
 });
+test("Clearing one sending can't touch the one that took its place", () => {
+    let r = addEvent(finished(), { id: "a", ...sendOf() }); r = addEvent(r, ev("void", { target: "a", clear: true })); r = addEvent(r, { id: "b", ...sendOf({ key: "k2" }) });
+    assert.throws(() => addEvent(r, ev("void", { target: "a", clear: true }))); assert.throws(() => addEvent(r, ev("sent", { key: "k" })), /cleared/); assert.throws(() => addEvent(r, { id: "c", ...sendOf({ key: "k3" }) }), /already being sent/);
+    assert.equal(stateOf(r).send.key, "k2"); assert.equal(stateOf(addEvent(r, ev("sent", { key: "k2" }))).send.done, true);
+});
 test("The secondary casters sent are those who attempted a check and the helpers", () => {
     const r = all(made(), ev("time", { amount: 2 }), ev("cost"), roll("c1", "success"), ev("waive", { check: "c2" })); assert.deepEqual(secondaryCasters(stateOf(r)), ["B", "D"]);
 });

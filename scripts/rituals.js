@@ -70,7 +70,7 @@ export function sendFor(state, redraw) {
     const { result, send } = state; if (!result) return null;
     if (send?.done) return { ...send, step: "sent" };
     if (send && sending.has(send.key)) return { mode: send.mode, step: "busy" };
-    if (send) return send.by !== game.user.id && game.users.get(send.by)?.active ? { mode: send.mode, step: "busy", who: userName(send.by) } : { mode: send.mode, step: "check" };
+    if (send) return send.by !== game.user.id && game.users.get(send.by)?.active ? { mode: send.mode, step: "busy", who: userName(send.by) } : { mode: send.mode, step: "check", id: send.id, key: send.key };
     const api = spells(), mode = api ? modeOf(state, redraw) : null, lead = mode ? api.leadGM() : null;
     if (!lead || (mode === "note" && !["success", "criticalSuccess"].includes(result.final))) return null;
     return lead === game.user.id ? { mode, step: "ready" } : { mode, step: "other", who: userName(lead) };
