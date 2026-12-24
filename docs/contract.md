@@ -327,7 +327,7 @@ A roll starts with a one-use plan from the active GM's client (`ritualRoll`). Th
 
 ### Screens and forms
 
-- `ritual({ state, names, people, statLabel, outcome, saveDC, onSheet, send })` for the GM. `send` is `{ mode: "result" | "note", step, who, hand }`, or null when the Spell module can't take the result. `step`: `ready`, `other` (another GM can), `busy`, `check` (unconfirmed, so the GM checks by hand) or `sent`. While a sending is unsettled, undoing the result is refused; `void { clear: true }` clears the sending itself. `people` is `[{ id, name }]`, everyone who could take a check. `outcome` is `{ html }`, PF2e's own text for the final degree, already made safe by Foundry, so it's the one string that isn't escaped. It's null until there's a result. `onSheet` says whether the ritual's card can be posted from the caster's sheet.
+- `ritual({ state, names, people, statLabel, outcome, saveDC, onSheet, send })` for the GM. `send` is `{ mode: "result" | "note", step, who, hand }` (`check` adds the sending's `id` and `key`), or null when the Spell module can't take the result. `step`: `ready`, `other` (another GM can), `busy`, `check` (unconfirmed, so the GM checks by hand) or `sent`. While a sending is unsettled, undoing the result is refused; `void { clear: true }` clears the sending itself. `people` is `[{ id, name }]`, everyone who could take a check. `outcome` is `{ html }`, PF2e's own text for the final degree, already made safe by Foundry, so it's the one string that isn't escaped. It's null until there's a result. `onSheet` says whether the ritual's card can be posted from the caster's sheet.
 - `ritualPlayer({ view, names, myActors, statLabel })`.
 - `ritualPickForm({ rituals, people, values, error })` and `readRitualPick(fields)` give `{ uuid, actor, rank, target, targetLevel }`. `rituals` is `[{ uuid, name, rank, known: [actorId] }]`, `people` is `[{ id, name, level }]`. A blank rank means the ritual's own.
 - `ritualForm({ draft, ritual, people, statLabel, values, error })` and `readRitual(fields, draft)` give the setup. `draft.notes` are shown first.
@@ -339,7 +339,9 @@ A roll starts with a one-use plan from the active GM's client (`ritualRoll`). Th
 | ritualWaive | check |
 | ritualRoll | check, stat. With no check it's the primary one. Both screens use it. |
 | ritualResult | check, stat, degree. With no check it's the primary one. |
-| ritualCost, ritualEnd, ritualTell, ritualCard, ritualSend, ritualSent, ritualUnsent, ritualHistory | none |
+| ritualCost, ritualEnd, ritualTell, ritualCard, ritualSend, ritualHistory | none |
+| ritualSent | key |
+| ritualUnsent | event |
 
 ## On the map
 
