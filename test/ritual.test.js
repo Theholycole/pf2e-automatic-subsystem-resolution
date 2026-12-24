@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { draftSetup, outcomeHTML, readCost, readPrimary, readRitual, readSecondary, readTable, readTime } from "../src/ritual/read.js";
 import { replay, rollFor } from "../src/ritual/replay.js";
 import { publicView } from "../src/ritual/view.js";
-import { addEvent, changeSetup, currentSetup, membersOf, newRecord, publicRecord, stateOf, undoCost } from "../src/records/index.js";
+import { addEvent, changeSetup, currentSetup, membersOf, newRecord, replaceRoll, publicRecord, stateOf, undoCost } from "../src/records/index.js";
 
 const stats = (text, n) => readSecondary(text, n).map((g) => g.options.map((o) => o.stat).join("|"));
 const spell = (over = {}) => ({ uuid: "U", name: "Test Rite", system: { level: { value: 2 }, time: { value: "1 day" }, cost: { value: "rare oils worth 10 gp × the target's level" }, target: { value: "1 creature" }, description: { value: "" },
@@ -30,6 +30,7 @@ test("Ritual time and cost, with a target below 1st level counting as 1", () => 
     assert.equal(cp("silks worth a total value of 20 gp x the spell rank"), 6000); assert.equal(cp("oils worth 10 gp × the primary caster's level"), 6000);
     assert.equal(cp("tokens worth 20 gp per secondary caster"), 4000); assert.equal(cp("clay worth spell rank × 20 gp"), 6000); assert.equal(cp("herbs worth 15 gp per spell rank"), 4500);
     assert.equal(cp("rare incense worth 1,500 gp"), 150000); assert.equal(cp(""), 0);
+    assert.equal(cp("oils worth 2.5 gp"), 250); assert.equal(cp("oils worth 10 gp × the target's level (minimum 50 gp)", { targetLevel: 2 }), 5000);
     for (const text of ["a gem worth the target's level × 5 gp, for each target", "six sets of rare herbs, each worth a total of 50 gp", "oils worth 5 gp x the rank of the spell to be stored", "a mirror worth 100 gp and needles worth 1 gp each", "the mindscape's anchors"]) assert.equal(cp(text), null, text);
     assert.equal(cp("oils worth 10 gp × the target's level", { targetLevel: null }), null);
     const table = readTable("<table><tr><th>Creature Level</th></tr><tr><td>-1 or 0</td><td>2</td><td>15 gp</td></tr><tr><td>7</td><td>5</td><td>1,080 gp</td></tr></table>");
@@ -70,7 +71,7 @@ test("Secondary results: +2 and -4 each count once, and each critical failure lo
     assert.deepEqual(m("criticalSuccess", "failure"), { bonus: 2, penalty: -4, steps: 0 }); assert.deepEqual(m("failure", "failure"), { bonus: 0, penalty: -4, steps: 0 }); assert.deepEqual(m("criticalFailure", "criticalFailure"), { bonus: 0, penalty: -4, steps: -2 });
     const final = (a, b, d) => replay(setup(), [...done(a, b), ev("primary", { degree: d })]).result;
     assert.deepEqual(final("criticalFailure", "success", "criticalSuccess"), { rolled: "criticalSuccess", final: "success" }); assert.equal(final("criticalFailure", "criticalFailure", "failure").final, "criticalFailure");
-    assert.deepEqual(rollFor(replay(setup(), done("criticalSuccess", "failure")), null), { actor: "A", stat: "religion", dc: 24, secret: false, modifiers: [{ slug: "ritual-help", label: "Secondary casters", modifier: 2 }, { slug: "ritual-hindrance", label: "Failed secondary check", modifier: -4 }] });
+    assert.deepEqual(rollFor(replay(setup(), done("criticalSuccess", "failure")), null), { actor: "A", stat: "religion", dc: 24, secret: false, steps: 0, modifiers: [{ slug: "ritual-help", label: "Secondary casters", modifier: 2 }, { slug: "ritual-hindrance", label: "Failed secondary check", modifier: -4 }] });
 });
 test("Each caster has one part, and a check is settled once by whoever holds it", () => {
     for (const bad of [{ helpers: ["A"] }, { helpers: ["B"] }, { primary: { actor: null, stat: "religion", dc: { type: "fixed", value: 1 } } }, { time: { amount: 0, unit: "days" } }, { rank: 1 }, { cost: { text: "", cp: 1.5 } }]) assert.throws(() => replay(setup(bad)), RangeError);
@@ -99,7 +100,7 @@ test("Players never get GM notes, private DCs or a secret result", () => {
 });
 test("A ritual can be corrected while its steps still count, and a new caster becomes a member", () => {
     let r = newRecord({ kind: "ritual", title: "Rite", setup: setup() }); r = addEvent(r, ev("assign", { check: "c1", actor: "E" })); assert.deepEqual(membersOf(r), ["A", "B", "C", "D", "E"]);
-    r = addEvent(r, roll("c1", "success")); assert.equal(stateOf(changeSetup(r, setup({ rank: 3 }))).rank, 3);
+    r = addEvent(r, roll("c1", "success")); assert.equal(stateOf(changeSetup(r, { ...currentSetup(r), rank: 3 })).rank, 3);
     assert.throws(() => changeSetup(r, setup({ checks: [setup().checks[1]] })), /doesn't fit/); assert.throws(() => changeSetup(r, setup({ rank: 1 })), /rank/);
 });
 test("Editing starts from who has each part now, and a caster changed there isn't put back by an old assignment", () => {
@@ -109,3 +110,21 @@ test("Editing starts from who has each part now, and a caster changed there isn'
     assert.deepEqual(stateOf(changeSetup(r, now)), { ...stateOf(r) });
     now.checks[0].actor = "F"; const next = changeSetup(r, now); assert.equal(stateOf(next).checks[0].actor, "F"); assert.equal(stateOf(next).checks[1].result.degree, "success"); assert.deepEqual(stateOf(next).ignored, []);
 });
+const made = (over) => newRecord({ kind: "ritual", title: "Old", setup: setup(over) }), all = (r, ...events) => events.reduce(addEvent, r);
+test("A cancelled primary check stays cancelled, whatever is edited afterwards", () => {
+    let r = all(made(), ...done("criticalFailure", "success"), { id: "main", type: "primary", degree: "criticalSuccess" });
+    assert.throws(() => changeSetup(r, currentSetup(r)), /over/); assert.throws(() => replaceRoll(r, "main", { degree: "failure" }), /Fortune/);
+    r = addEvent(r, ev("void", { target: r.events.find((e) => e.check === "c1").id })); assert.equal(stateOf(r).result, null);
+    const now = currentSetup(r); now.checks = now.checks.filter((c) => c.id !== "c1"); r = changeSetup(r, now);
+    assert.deepEqual([stateOf(r).result, stateOf(r).ready, stateOf(r).ignored], [null, true, []]); assert.equal(stateOf(addEvent(r, ev("primary", { degree: "success" }))).result.final, "success");
+});
+test("A step keeps what it was for: the caster, the time unit and the components", () => {
+    const edit = (r, change) => { const s = currentSetup(r); change(s); return changeSetup(r, s); };
+    const hand = all(made(), roll("c1", "success")); assert.equal(hand.events[0].actor, "B"); assert.throws(() => edit(hand, (s) => { s.checks[0].actor = "E"; }), /Undo the result/);
+    const time = all(made({ time: { amount: 3, unit: "hours" } }), ev("time", { amount: 1 }));
+    assert.throws(() => edit(time, (s) => { s.time = { amount: 1, unit: "days" }; }), /other units/); assert.equal(stateOf(edit(time, (s) => { s.time.amount = 5; })).left, 4);
+    const paid = all(made(), ev("cost")); assert.throws(() => edit(paid, (s) => { s.cost = { text: "silver", cp: 100000 }; }), /components changed/); assert.throws(() => all(made(), ev("cost", { cost: { text: "oils", cp: 1 } })), /components changed/);
+    assert.throws(() => all(made(), ...done("success", "success"), ev("primary", { degree: "success", actor: "A", stat: "nature" })), /changed/);
+});
+test("A record goes by the ritual's own name, also after a rename", () => { const r = made({ name: "New" }); assert.equal(r.title, "New"); assert.equal(publicRecord(changeSetup(r, setup({ name: "Newer" })), ["B"]).title, "Newer"); });
+test("Text inside a secret block isn't taken for a result", () => assert.equal(outcomeHTML('<section class="secret" id="x"><p><strong>Success</strong> Hidden.</p></section><p><strong>Success</strong> Seen.</p>', "success"), "<p><strong>Success</strong> Seen.</p>"));

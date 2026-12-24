@@ -68,7 +68,8 @@ export function readCost(text, { rank, casterLevel = null, targetLevel = null, h
         if (!row || /\d+\/\d+/.test(said)) return ask("The cost is on the Creature Creation Rituals table, by the creature's level.");
         return { text: said, cp: row.gp * 100, note: row.rank > rank ? `A creature of level ${targetLevel} needs this ritual at rank ${row.rank}.` : null };
     }
-    const low = said.toLowerCase().replace(/ x /g, " × ").replace(/ \(minimum[^)]*\)/g, ""), prices = [...low.matchAll(/([\d,]+) gp/g)];
+    const low = said.toLowerCase().replace(/ x /g, " × ").replace(/ \(minimum[^)]*\)/g, ""), prices = [...low.matchAll(/([\d,]+(?:\.\d+)?) gp/g)];
+    const least = Number(/\(minimum ([\d,.]+) gp\)/i.exec(said)?.[1].replaceAll(",", "") ?? 0);
     if (prices.length !== 1) return ask(prices.length ? "The cost has several parts. Enter what they come to." : null);
     let gp = Number(prices[0][1].replaceAll(",", "")); const names = [];
     for (const m of low.matchAll(/(?:^|(?:worth|value of) (?:at least )?)?([^×,]*?) × /g)) if (!/gp/.test(m[1])) names.push(m[1].replace(/^.*\b(?:worth|value of)\b(?: at least)? /, ""));
@@ -81,7 +82,7 @@ export function readCost(text, { rank, casterLevel = null, targetLevel = null, h
     for (const n of new Set(needed)) gp *= value[n];
     if (each && !helpers) return ask("The cost is for each secondary caster.");
     if (each) gp *= helpers;
-    return { text: said, cp: gp * 100, note: null };
+    return { text: said, cp: Math.round(Math.max(gp, least) * 100), note: null };
 }
 
 // PF2e prints the Creature Creation Rituals table in the rituals that use it.
@@ -98,7 +99,7 @@ export function readTable(html) {
 const LABELS = { criticalSuccess: "Critical Success", success: "Success", failure: "Failure", criticalFailure: "Critical Failure" };
 // PF2e's text for one result. "As success, but ..." brings the result it builds on.
 export function outcomeHTML(description, degree) {
-    const text = String(description ?? ""), marks = [];
+    const text = String(description ?? "").replace(/<section[^>]*\bsecret\b[^>]*>[\s\S]*?<\/section>/gi, ""), marks = [];
     for (const d of DEGREES) { const m = new RegExp(`<p>\\s*<strong>\\s*${LABELS[d]}\\s*</strong>`, "i").exec(text); if (m) marks.push({ d, at: m.index }); }
     marks.sort((a, b) => a.at - b.at);
     const part = (d) => {

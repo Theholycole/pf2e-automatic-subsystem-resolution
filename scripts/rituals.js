@@ -2,9 +2,9 @@
 import { newId } from "./const.js";
 import { rollTagged, statisticFor } from "./rolls.js";
 import { Refused } from "../src/engine/commands.js";
-import { degreeOf } from "../src/engine/degree.js";
+import { stateOf } from "../src/records/index.js";
 import { TRADITION_SKILLS, draftSetup, outcomeHTML, readRitual } from "../src/ritual/read.js";
-import { modifierOf, rollFor } from "../src/ritual/replay.js";
+import { rollFor } from "../src/ritual/replay.js";
 
 const isRitual = (item) => item?.type === "spell" && !!item.system?.ritual?.primary;
 const originOf = (item) => item.sourceId ?? item._stats?.compendiumSource ?? null;
@@ -33,20 +33,27 @@ export async function draftFor(pick) {
     return { draft, ritual };
 }
 
-// PF2e's text for a result, made safe and linked by Foundry. It arrives later, so the window is drawn again.
+// PF2e's text for a result, made safe and linked by Foundry. It arrives later, so every window waiting for it is drawn again.
 const texts = new Map();
+const NONE = "<p>The ritual has no separate text for this result.</p>";
+async function load(uuid, degree) {
+    const item = await fromUuid(uuid); if (!item) return "<p>That ritual is gone.</p>";
+    const raw = outcomeHTML(item.system.description.value, degree) ?? `${NONE}<p>@UUID[${uuid}]</p>`;
+    return foundry.applications.ux.TextEditor.implementation.enrichHTML(raw, { secrets: false, rollData: item.getRollData?.() ?? {} });
+}
 export function outcomeFor(state, redraw) {
     if (!state.result || !state.uuid) return null;
-    const key = `${state.uuid} ${state.result.final}`;
-    if (!texts.has(key)) {
-        texts.set(key, null);
-        (async () => {
-            const item = await fromUuid(state.uuid), raw = item ? outcomeHTML(item.system.description.value, state.result.final) : null;
-            texts.set(key, raw ? { html: await foundry.applications.ux.TextEditor.implementation.enrichHTML(raw, { secrets: false, rollData: item.getRollData?.() ?? {} }) } : null);
-            redraw();
-        })().catch((e) => { texts.delete(key); console.error(e); });
+    const key = `${state.uuid} ${state.result.final}`; let entry = texts.get(key);
+    if (!entry) {
+        texts.set(key, entry = { html: null, waiting: new Set() });
+        load(state.uuid, state.result.final).then((html) => { entry.html = html; for (const f of entry.waiting) f(); entry.waiting.clear(); }, (e) => { if (texts.get(key) === entry) texts.delete(key); console.error(e); });
     }
-    return texts.get(key);
+    if (entry.html == null) { entry.waiting.add(redraw); return null; }
+    return { html: entry.html };
+}
+export function startRituals() {
+    const forget = (item) => { for (const key of texts.keys()) if (key.startsWith(`${item.uuid} `)) texts.delete(key); };
+    Hooks.on("updateItem", forget); Hooks.on("deleteItem", forget);
 }
 // A ritual's saves use the spell DC of its tradition, or 12 + level + the best mental attribute (Player Core p. 389).
 export function saveDC(state) {
@@ -57,17 +64,33 @@ export function saveDC(state) {
 }
 export const sheetCopy = (state) => copyOf(game.actors.get(state.primary.actor), state.uuid);
 
-const sum = (s) => { const m = modifierOf(s.checks); return String(m.bonus + m.penalty); };
-export const planRoll = (s, check, stat) => ({ ...rollFor(s, check || null, stat || null), showDC: !!s.show.dcs, title: s.name, sum: check ? "0" : sum(s) });
-// Statistics can hold a colon or a space (lore:ley line), which PF2e's roll options and our own tag can't.
-export const rollRitual = (record, check, plan, { event = null, skipDialog } = {}) => rollTagged(game.actors.get(plan.actor), {
+// Rolls. The active GM's client hands out a plan for each one and keeps it. A finished roll counts only if it matches its plan and nothing about the check has changed.
+const plans = new Map(), CHANGED = "The ritual changed while that was being rolled. Roll it again.";
+const planFor = (r, check, stat) => { const s = stateOf(r); return { ...rollFor(s, check, stat), check, showDC: !!s.show.dcs, private: !r.live, title: s.name }; };
+export function issuePlan(r, user, check, stat, may) {
+    const plan = planFor(r, check || null, stat || null);
+    if (!may(plan.actor)) throw new Refused("That isn't your character's check.");
+    for (const [id, p] of plans) if (p.user === user && p.record === r.id && p.plan.check === plan.check) plans.delete(id);
+    const id = newId(); plans.set(id, { record: r.id, user, plan });
+    return { ...plan, id };
+}
+export const openPublicRoll = (record) => [...plans.values()].some((p) => p.record === record && !p.plan.check && !p.plan.secret && !p.plan.private);
+export const rollRitual = (record, plan, { event = null, skipDialog } = {}) => rollTagged(game.actors.get(plan.actor), {
     stat: plan.stat, dc: { value: plan.dc, visible: plan.showDC }, secret: plan.secret, private: plan.private, title: plan.title, event, skipDialog,
-    modifiers: plan.modifiers.map((m) => new game.pf2e.Modifier({ ...m, type: "circumstance" })), tag: ["record", record, "ritual", check || "main", newId(), encodeURIComponent(plan.stat), plan.actor, plan.sum]
+    modifiers: plan.modifiers.map((m) => new game.pf2e.Modifier({ ...m, type: "circumstance" })), tag: ["record", record, "ritual", plan.id]
 });
-// The step a finished roll stands for. Throws Refused when the ritual has moved on since it was made.
-export function stepFrom(s, roll, message) {
-    const [, , , which, attempt, stat, actor, was] = roll.tag, check = which === "main" ? null : which, plan = planRoll(s, check, decodeURIComponent(stat));
-    if (plan.actor !== actor || plan.stat !== decodeURIComponent(stat) || plan.sum !== was) throw new Refused("The ritual changed while that was being rolled. Roll it again.");
-    const same = message.flags.pf2e.context.dc?.value === plan.dc, degree = same && roll.degree ? roll.degree : degreeOf({ total: roll.total, die: roll.die, dc: plan.dc });
-    return { id: attempt, messageId: message.id, degree, ...(check ? { type: "check", check, stat: plan.stat, actor } : { type: "primary" }) };
+// The step a finished roll stands for, or null for one that isn't ours to count. Throws Refused when it has to be rolled again.
+export function stepFrom(r, roll, message, may) {
+    const id = roll.tag[3], held = plans.get(id), context = message.flags.pf2e.context, author = message.author?.id;
+    if (r.kind !== "ritual" || r.events.some((e) => e.id === id)) return null;
+    if (!held) { if (message.author?.isGM || r.live) throw new Refused(CHANGED); return null; }
+    if (held.record !== r.id || held.user !== author) return null;
+    const { plan } = held, actor = game.actors.get(plan.actor), slug = statisticFor(actor, plan.stat)?.slug, dice = message.rolls?.[0]?.dice ?? [];
+    if (!may(plan.actor)) return null;
+    if (context.actor !== plan.actor || message.speaker?.actor !== plan.actor || !slug || !context.domains?.includes(`${slug}-check`)) return null;
+    plans.delete(id);
+    if (context.rollTwice || dice.length !== 1 || dice[0].faces !== 20 || dice[0].number !== 1) throw new Refused("Fortune and misfortune effects can't change a ritual's checks. Roll it again without them.");
+    let now; try { now = planFor(r, plan.check, plan.stat); } catch (e) { throw e instanceof RangeError ? new Refused(e.message) : e; }
+    if (JSON.stringify(now) !== JSON.stringify(plan) || context.dc?.value !== plan.dc || !roll.degree) throw new Refused(CHANGED);
+    return { id, messageId: message.id, degree: roll.degree, actor: plan.actor, stat: plan.stat, ...(plan.check ? { type: "check", check: plan.check } : { type: "primary" }) };
 }

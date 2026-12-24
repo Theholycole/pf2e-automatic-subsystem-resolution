@@ -308,6 +308,12 @@ A ritual is a record of kind `ritual` (Player Core p. 389). It starts from any P
 
 The primary check waits for the casting time, every secondary check (rolled or waived) and the components. PF2e's fortune and misfortune effects can't change a ritual's checks, so a reroll never replaces a result. The GM can undo it and enter another.
 
+`addEvent` stamps each step with what it was for: `time` its `unit`, `cost` its `{ text, cp }`, `check` its `actor`, `primary` its `actor` and `stat`. A step whose stamp no longer fits doesn't count. Undoing a step also adds a `void` for everything that depended on it, so a later edit can't bring those back.
+
+`currentSetup(record)` is the setup with everyone in the part they have now, and `changeSetup(record, setup)` saves an edit. It folds earlier assignments into the setup, renames the record, and refuses an edit that would make any step stop counting, or any edit once the ritual is over.
+
+A roll starts with a one-use plan from the active GM's client (`ritualRoll`). The finished card counts only when its author, actor, statistic, DC and single d20 match the plan, and the check would still get the same plan now. Otherwise the GM is asked for a new roll. Plans are kept in memory, so a roll left open while the GM reloads has to be made again.
+
 ### State
 
 `{ ...setup, status, elapsed, left, checks: [{ ...check, waived, result: { stat, degree } | null }], ready, waits: [sentence], modifier: { bonus, penalty, steps }, costReady, costUsed, result: { rolled, final } | null, ended, told: [text], ignored }`

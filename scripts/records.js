@@ -15,7 +15,7 @@ import { change } from "../src/campaign/reputation.js";
 import { settlement } from "../src/downtime/replay.js";
 import { coins, words } from "../src/ui/parts.js";
 import { TRADITIONS } from "../src/duel/rules.js";
-import { allRituals, draftFor, outcomeFor, planRoll, rollRitual, saveDC, sheetCopy, stepFrom } from "./rituals.js";
+import { allRituals, draftFor, issuePlan, openPublicRoll, outcomeFor, rollRitual, saveDC, sheetCopy, startRituals, stepFrom } from "./rituals.js";
 
 import * as UI from "../src/ui/index.js";
 import * as F from "../src/ui/forms.js";
@@ -48,14 +48,17 @@ ops.set("recordCreate", { run: ({ kind, title, setup }) => create(newRecord({ ki
 ops.set("recordEvent", { run: ({ record, event }) => store(record, (r) => addEvent(r, { ...event, id: newId() })) });
 ops.set("recordShare", { run: ({ record, on }) => store(record, (r) => ({ ...r, live: on === true })) });
 // A ritual can be corrected as long as every step already taken still counts.
-ops.set("recordSetup", { run: ({ record, setup }) => store(record, (r) => changeSetup(r, setup)) });
+ops.set("recordSetup", { run: ({ record, setup }) => store(record, (r) => {
+    const next = changeSetup(r, setup);
+    if (setup.secret && !r.setup.secret && openPublicRoll(r.id)) ui.notifications.warn("Someone may already have the primary check open as a public roll. It won't count, but its card would be public.");
+    return next;
+}) });
 // What a ritual roll needs. Players get the DC only as they roll, and only for a character they play.
 ops.set("ritualRoll", { player: true, run: ({ record, check, stat }, user) => {
     const r = gmRecord(record);
     if (r.kind !== "ritual" || (!user.isGM && !r.live)) throw new Refused("That ritual isn't open.");
-    const plan = { ...planRoll(stateOf(r), check, stat), private: !r.live };
-    if (!byOf(user).gm && !byOf(user).owns(plan.actor)) throw new Refused("That isn't your character's check.");
-    return plan;
+    const { gm, owns } = byOf(user);
+    return issuePlan(r, user.id, check, stat, (actor) => gm || owns(actor));
 } });
 ops.set("recordViews", { player: true, run: (args, user) => { sendRecords([user]); return null; } });
 ops.set("recordPropose", { player: true, run: ({ record, actor, text }, user) => store(record, (r) => {
@@ -82,19 +85,34 @@ async function rollWork(record, project, event) {
 // A roll belongs to the round it was made in, even if it arrives late.
 const roundOf = (id) => (game.user.isGM ? stateOf(read(id)) : recordViews.get(id).view).round;
 export const rollInitiative = (record, actor, stat, { event = null, skipDialog } = {}) => rollTagged(game.actors.get(actor), { stat, private: true, title: "Dueling initiative", tag: ["record", record, "initiative", actor, newId(), stat, String(roundOf(record))], event, skipDialog });
-async function rollCheckOf(record, d, event) { const plan = await ask("ritualRoll", { record, check: d.check || null, stat: d.stat || null }); return rollRitual(record, d.check, plan, { event }); }
+async function rollCheckOf(record, d, event) { const plan = await ask("ritualRoll", { record, check: d.check || null, stat: d.stat || null }); return rollRitual(record, plan, { event }); }
 const trained = (actor, stat) => (statisticFor(actor, stat)?.rank ?? 0) > 0;
+async function ritualRolled(id, roll, message) {
+    // Hero Points and other fortune effects can't change a ritual's checks.
+    if (roll.reroll) { if (read(id)?.kind === "ritual") ui.notifications.warn("Fortune effects can't change a ritual's checks, so the first roll stands. To use this one, undo the first in the ritual's history and enter the result."); return; }
+    let step = null;
+    await attemptText(() => store(id, (r) => {
+        const { gm, owns } = byOf(message.author);
+        const found = stepFrom(r, roll, message, (actor) => gm || (r.live && owns(actor))); if (!found) return r;
+        const next = addEvent(r, found); step = found; return next;
+    }));
+    const held = step?.type === "primary" ? read(id) : null, s = held ? stateOf(held) : null;
+    if (!s?.result || s.result.rolled === s.result.final) return;
+    // PF2e's card shows the die's own result. Say so when a secondary caster has lowered it.
+    await ChatMessage.create({
+        content: `<p><strong>${esc(s.name)}</strong>: ${s.modifier.steps < -1 ? "critical failures on the secondary checks lower" : "a critical failure on a secondary check lowers"} the result to ${esc(words(s.result.final).toLowerCase())}.</p>`,
+        speaker: { alias: "Subsystems" }, ...(s.secret || !held.live ? { whisper: ChatMessage.getWhisperRecipients("GM").map((u) => u.id) } : {})
+    });
+}
 async function onRoll(message) {
     if (!isActiveGM()) return;
     const roll = readRoll(message);
     if (roll?.tag[0] !== "record") return;
     const [, id, what, about, attempt, stat, round] = roll.tag;
-    const ritual = what === "ritual", roller = what === "initiative" ? about : ritual ? roll.tag[6] : null;
-    if (!message.author?.isGM && !(roller && read(id)?.live && byOf(message.author).owns(roller))) return;
-    // Hero Points and other fortune effects can't change a ritual's checks.
-    if (ritual && roll.reroll) { ui.notifications.warn("Fortune effects can't change a ritual's checks, so the first roll stands. To use this one, undo the first in the ritual's history and enter the result."); return; }
+    if (what === "ritual") return ritualRolled(id, roll, message);
+    if (read(id) && read(id).kind !== (what === "initiative" ? "duel" : "downtime")) return;
+    if (!message.author?.isGM && !(what === "initiative" && read(id)?.live && byOf(message.author).owns(about))) return;
     await attemptText(() => store(id, (r) => {
-        if (ritual) return addEvent(r, stepFrom(stateOf(r), roll, message));
         if (what === "initiative") {
             const event = { total: roll.total, messageId: message.id };
             if (roll.reroll) return replaceRoll(r, attempt, { ...event, id: `${attempt}-${newId()}` });
@@ -104,9 +122,6 @@ async function onRoll(message) {
         if (roll.reroll) return replaceRoll(r, attempt, { degree: roll.degree, messageId: message.id, id: `${attempt}-${newId()}` });
         return addEvent(r, { id: attempt, type: "result", project: about, degree: roll.degree, messageId: message.id });
     }));
-    // PF2e's card shows the die's own result. Say so when a secondary caster has lowered it.
-    const held = ritual ? read(id) : null, s = held ? stateOf(held) : null;
-    if (s?.result && s.result.rolled !== s.result.final && held.events.some((e) => e.id === roll.tag[4] && e.type === "primary")) await ChatMessage.create({ content: `<p><strong>${esc(s.name)}</strong>: ${s.modifier.steps < -1 ? "critical failures on the secondary checks lower" : "a critical failure on a secondary check lowers"} the result to ${esc(words(s.result.final).toLowerCase())}.</p>`, speaker: { alias: "Subsystems" }, ...(s.secret || !held.live ? { whisper: ChatMessage.getWhisperRecipients("GM").map((u) => u.id) } : {}) });
 }
 
 const catalog = { journey: journeyEvents, lead: leadEvents };
@@ -166,11 +181,11 @@ const ACTIONS = {
         duelEnd: async (w, d) => { if (await sure("End the duel", `<p>${d.winner ? `${esc(actorName(d.winner))} wins?` : "Call it a draw?"}</p>`)) await w.add({ type: "end", why: d.why, winner: d.winner ?? null }); }
     },
     ritual: {
-        ritualTime: (w, d) => w.add({ type: "time", amount: whole(d.amount) }), ritualAssign: (w, d) => w.add({ type: "assign", check: d.check, actor: d.actor || null }),
+        ritualTime: (w, d) => w.add({ type: "time", amount: whole(d.amount), unit: w.state.time.unit }), ritualAssign: (w, d) => w.add({ type: "assign", check: d.check, actor: d.actor || null }),
         ritualWaive: async (w, d) => { if (await sure("No check", "<p>Go on without this secondary check? It neither helps nor hinders.</p>")) await w.add({ type: "waive", check: d.check }); },
         ritualRoll: (w, d, event) => rollCheckOf(w.scene, d, event),
-        ritualResult: (w, d) => w.add(d.check ? { type: "check", check: d.check, stat: d.stat || w.state.checks.find((c) => c.id === d.check)?.stats[0], degree: d.degree } : { type: "primary", degree: d.degree }),
-        ritualCost: async (w) => { const c = w.state.cost; if (await sure("Components ready", `<p>${esc(c.text)}${c.cp ? ` (${coins(c.cp)})` : ""}</p><p>The ritual uses them up when the primary check is rolled. Take them off the character's sheet yourself.</p>`)) await w.add({ type: "cost" }); },
+        ritualResult: (w, d) => w.add(d.check ? { type: "check", check: d.check, stat: d.stat || w.state.checks.find((c) => c.id === d.check)?.stats[0], degree: d.degree, actor: w.state.checks.find((c) => c.id === d.check)?.actor } : { type: "primary", degree: d.degree, actor: w.state.primary.actor, stat: w.state.primary.stat }),
+        ritualCost: async (w) => { const c = w.state.cost; if (await sure("Components ready", `<p>${esc(c.text)}${c.cp ? ` (${coins(c.cp)})` : ""}</p><p>The ritual uses them up when the primary check is rolled. Take them off the character's sheet yourself.</p>`)) await w.add({ type: "cost", cost: { text: c.text ?? "", cp: c.cp ?? null } }); },
         ritualEnd: (w) => fill("Stop the ritual", (x) => F.wordsForm({ ...x, label: "What players see, if anything" }), (f) => w.add({ type: "end", read: f.read ?? "" }), "Stop"),
         ritualTell: (w) => fill("Tell the players", (x) => F.wordsForm({ ...x, label: "Every player will see this" }), (f) => w.add({ type: "tell", read: f.read ?? "" }), "Share"),
         ritualCard: async (w) => { const s = w.state, item = sheetCopy(s); if (!item) throw new Refused("The ritual isn't on the leader's sheet."); await item.toMessage(null, { data: { castRank: s.rank } }); },
@@ -302,6 +317,7 @@ export function startRecords() {
         // One that has just been shared opens for the players in it. On joining, the list has them.
         if (!data.all) for (const v of data.list) if (!v.gone && !before.has(v.id) && v.members.some((a) => game.actors.get(a)?.isOwner)) openRecord(v.id);
     });
+    startRituals();
     Hooks.on("createChatMessage", (m) => { onRoll(m).catch((e) => console.error(MODULE_ID, e)); });
     const touched = (entry) => { if (!game.user.isGM || !entry.getFlag(MODULE_ID, RECORD_FLAG)) return; changed(entry.id); const r = read(entry.id); if (r) sendRecords(undefined, r); };
     Hooks.on("createJournalEntry", touched); Hooks.on("updateJournalEntry", touched);

@@ -27,13 +27,21 @@ function validate(s) {
     if (s.target?.level != null && !Number.isInteger(s.target.level)) refuse("Enter the target's level as a whole number, or leave it blank.");
 }
 
+const sameCost = (a, b) => a.text === (b?.text ?? "") && a.cp === (b?.cp ?? null);
+// What each step was for, kept with it, so a later change to the ritual can't give it another meaning.
+export function stampOf(s, e) {
+    if (e.type === "time") return { unit: s.time.unit };
+    if (e.type === "cost") return { cost: { text: s.cost?.text ?? "", cp: s.cost?.cp ?? null } };
+    if (e.type === "check") return { actor: s.checks.find((c) => c.id === e.check)?.actor ?? null };
+    return e.type === "primary" ? { actor: s.primary.actor, stat: s.primary.stat } : {};
+}
 export const hasCost = (s) => !!(s.cost?.text || s.cost?.cp);
 const open = (s) => { if (s.result) refuse("The ritual is done."); if (s.ended) refuse("The ritual was stopped."); };
 const checkOf = (s, id) => s.checks.find((c) => c.id === id) ?? refuse("That secondary check is gone.");
 const undecided = (c) => !c.result && !c.waived;
 
 const APPLY = {
-    time(s, e) { open(s); if (!whole(e.amount, 1)) refuse("Enter how much time passes."); if (!s.left) refuse("The casting time is over."); s.elapsed = Math.min(s.time.amount, s.elapsed + e.amount); s.left = s.time.amount - s.elapsed; },
+    time(s, e) { open(s); if (!whole(e.amount, 1)) refuse("Enter how much time passes."); if (e.unit && e.unit !== s.time.unit) refuse("The casting time was counted in other units. Undo that time first."); if (!s.left) refuse("The casting time is over."); s.elapsed = Math.min(s.time.amount, s.elapsed + e.amount); s.left = s.time.amount - s.elapsed; },
     assign(s, e) {
         open(s); const c = checkOf(s, e.check); if (!undecided(c)) refuse("That check is already settled.");
         const actor = e.actor || null;
@@ -45,14 +53,15 @@ const APPLY = {
         open(s); const c = checkOf(s, e.check); if (c.waived || c.result) refuse("That check is already settled.");
         if (!c.actor) refuse("Choose who attempts that check first.");
         // The roll belongs to whoever held the check when it was made.
-        if (e.actor && e.actor !== c.actor) refuse("Someone else has that check now.");
+        if (e.actor && e.actor !== c.actor) refuse("Someone else has that check now. Undo the result first.");
         if (!c.stats.includes(e.stat)) refuse("That check doesn't use that statistic.");
         if (!isDegree(e.degree)) refuse("That isn't a degree of success.");
         c.result = { stat: e.stat, degree: e.degree };
     },
-    cost(s) { open(s); if (!hasCost(s)) refuse("This ritual has no cost."); if (s.costReady) refuse("The components are already ready."); s.costReady = true; },
+    cost(s, e) { open(s); if (!hasCost(s)) refuse("This ritual has no cost."); if (s.costReady) refuse("The components are already ready."); if (e.cost && !sameCost(e.cost, s.cost)) refuse("The components changed after they were confirmed. Undo that confirmation first."); s.costReady = true; },
     primary(s, e) {
         open(s); const waits = waitsOf(s); if (waits.length) refuse(waits[0]);
+        if ((e.actor && e.actor !== s.primary.actor) || (e.stat && e.stat !== s.primary.stat)) refuse("The primary check changed.");
         if (!isDegree(e.degree)) refuse("That isn't a degree of success.");
         s.result = { rolled: e.degree, final: DEGREES[Math.max(0, DEGREES.indexOf(e.degree) + s.modifier.steps)] };
     },
@@ -94,9 +103,9 @@ export function rollFor(s, which, stat = null) {
     if (which) {
         const c = checkOf(s, which); if (!undecided(c)) refuse("That check is already settled."); if (!c.actor) refuse("Choose who attempts that check first.");
         const picked = stat ?? c.stats[0]; if (!c.stats.includes(picked)) refuse("That check doesn't use that statistic.");
-        return { actor: c.actor, stat: picked, dc: resolveDC(c.dc), modifiers: [], secret: false };
+        return { actor: c.actor, stat: picked, dc: resolveDC(c.dc), modifiers: [], steps: 0, secret: false };
     }
     const waits = waitsOf(s); if (waits.length) refuse(waits[0]);
     const { bonus, penalty } = s.modifier;
-    return { actor: s.primary.actor, stat: s.primary.stat, dc: resolveDC(s.primary.dc), modifiers: [bonus && { slug: "ritual-help", label: "Secondary casters", modifier: bonus }, penalty && { slug: "ritual-hindrance", label: "Failed secondary check", modifier: penalty }].filter(Boolean), secret: !!s.secret };
+    return { actor: s.primary.actor, stat: s.primary.stat, dc: resolveDC(s.primary.dc), modifiers: [bonus && { slug: "ritual-help", label: "Secondary casters", modifier: bonus }, penalty && { slug: "ritual-hindrance", label: "Failed secondary check", modifier: penalty }].filter(Boolean), steps: s.modifier.steps, secret: !!s.secret };
 }

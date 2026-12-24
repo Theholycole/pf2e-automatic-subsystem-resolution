@@ -32,6 +32,8 @@ export class SubsystemWindow extends ApplicationV2 {
     typed() { return Object.fromEntries([...this.element.querySelectorAll("[data-form] [name]")].map((el) => [el.name, valueOf(el)])); }
     // Redrawing keeps what's typed, the focus and the scroll position: another player's roll can redraw this window at any moment.
     _replaceHTML(html, content) {
+        // The frame keeps the title it was opened with, so a renamed record needs it set again.
+        if (this.window?.title) this.window.title.textContent = this.title;
         const held = {}, scroll = content.scrollTop, focus = content.contains(document.activeElement) ? document.activeElement.dataset.keep : null;
         for (const el of content.querySelectorAll("[data-keep]")) held[el.dataset.keep] = valueOf(el);
         content.innerHTML = html;

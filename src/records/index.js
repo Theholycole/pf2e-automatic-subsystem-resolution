@@ -8,7 +8,7 @@ import { replay as downtime, settlement } from "../downtime/replay.js";
 import { publicView as downtimeView } from "../downtime/view.js";
 import { replay as duel } from "../duel/replay.js";
 import { duelView } from "../duel/rules.js";
-import { replay as ritual } from "../ritual/replay.js";
+import { replay as ritual, stampOf as ritualStamp } from "../ritual/replay.js";
 import { publicView as ritualView } from "../ritual/view.js";
 import { replay as campaign, publicView as campaignView } from "../campaign/replay.js";
 
@@ -27,7 +27,7 @@ export const KINDS = {
     journey: { label: "Journey", replay: journey, members: partyOf, view: (s, r) => journeyView(s, r) },
     downtime: { label: "Downtime", replay: downtime, members: partyOf, stamp: settleStamp, seen: (ids, owned) => ids.filter((id) => owned.includes(id)), view: (s, r, owned) => downtimeView(s, owned) },
     duel: { label: "Duel", replay: duel, stamp: (s) => ({ round: s.round }), members: (setup) => setup.duelists, view: (s, r, owned) => duelView(s, s.duelists.find((d) => owned.includes(d)) ?? null) },
-    ritual: { label: "Ritual", replay: ritual, members: (setup, state) => castersOf(setup, state()), view: (s) => ritualView(s) },
+    ritual: { label: "Ritual", replay: ritual, stamp: ritualStamp, titleOf: (setup) => setup.name, members: (setup, state) => castersOf(setup, state()), view: (s) => ritualView(s) },
     campaign: { label: "Campaign", replay: campaign, members: () => [], view: (s) => campaignView(s) }
 };
 const kindOf = (kind) => (Object.hasOwn(KINDS, kind) ? KINDS[kind] : (() => { throw new Refused("Unknown kind of record."); })());
@@ -37,15 +37,20 @@ export const stateOf = (record) => kindOf(record.kind).replay(record.setup, reco
 export const membersOf = (record) => kindOf(record.kind).members(record.setup, () => stateOf(record));
 export function newRecord({ kind, title, setup }) {
     guard(() => kindOf(kind).replay(setup, []));
-    return { schema: 1, id: null, kind, title: String(title ?? "").trim() || KINDS[kind].label, setup: structuredClone(setup), events: [], live: false };
+    return { schema: 1, id: null, kind, title: String(kindOf(kind).titleOf?.(setup) ?? title ?? "").trim() || KINDS[kind].label, setup: structuredClone(setup), events: [], live: false };
 }
 // What a change would make the record skip that it doesn't skip now.
 const skipped = (before, after) => { const old = new Set(before.ignored.map((x) => x.id)); return after.ignored.filter((x) => !old.has(x.id)); };
+// Whatever an undone step carried with it is cancelled for good, so a later edit can't bring it back.
+function cancelWith(record, next, event) {
+    const lost = guard(() => skipped(stateOf(record), stateOf(next))).map((x) => ({ id: `${event.id}-${x.id}`, type: "void", target: x.id }));
+    return { ...next, events: [...next.events, ...lost] };
+}
 // Adds one event, or refuses it with the rules' own sentence. The record never holds an event that did nothing when it was made.
 export function addEvent(record, added) {
     const event = { ...guard(() => kindOf(record.kind).stamp?.(stateOf(record), added)), ...added };
     const next = { ...record, events: [...record.events, event] };
-    if (event.type === "void") { if (!readLog(record.events).live.some((e) => e.id === event.target)) throw new Refused("That entry is gone."); return next; }
+    if (event.type === "void") { if (!readLog(record.events).live.some((e) => e.id === event.target)) throw new Refused("That entry is gone."); return record.kind === "ritual" ? cancelWith(record, next, event) : next; }
     const refused = guard(() => skipped(stateOf(record), stateOf(next))).find((x) => x.id === event.id);
     if (refused) throw new Refused(refused.why);
     return next;
@@ -58,8 +63,9 @@ export function currentSetup(record) {
 // A new setup for the same steps, refused if any of them would stop counting. It says who has each part, so earlier assignments fold into it.
 export function changeSetup(record, setup) {
     if (record.kind !== "ritual") throw new Refused("Only a ritual can be edited.");
+    const s = stateOf(record); if (s.result || s.ended) throw new Refused("The ritual is over. Undo its last step first.");
     const folded = new Set(record.events.filter((e) => e.type === "assign").map((e) => e.id));
-    const next = { ...record, setup: structuredClone(setup), events: record.events.filter((e) => !folded.has(e.id) && !(e.type === "void" && folded.has(e.target))) }, lost = guard(() => skipped(stateOf(record), stateOf(next)))[0];
+    const next = { ...record, title: String(setup.name ?? "").trim(), setup: structuredClone(setup), events: record.events.filter((e) => !folded.has(e.id) && !(e.type === "void" && folded.has(e.target))) }, lost = guard(() => skipped(stateOf(record), stateOf(next)))[0];
     if (lost) throw new Refused(`That change doesn't fit what has already happened. ${lost.why}`);
     return next;
 }
@@ -67,6 +73,7 @@ export function changeSetup(record, setup) {
 export const undoCost = (record, target) => skipped(stateOf(record), stateOf({ ...record, events: [...record.events, { id: "undo-preview", type: "void", target }] })).map((x) => x.id);
 // A reroll takes the place of the roll it came from, so whatever followed still follows it.
 export function replaceRoll(record, was, change) {
+    if (record.kind === "ritual") throw new Refused("Fortune effects can't change a ritual's checks.");
     const { live } = readLog(record.events), at = record.events.findIndex((e) => (e.id === was || e.first === was) && live.includes(e));
     if (at < 0) throw new Refused("The roll this replaces is gone.");
     if (record.kind === "downtime" && live.some((e) => e.type === "settle" && e.item === record.events[at].project)) throw new Refused("That result is already confirmed on the sheet. Undo the confirmation before rerolling.");
