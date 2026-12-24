@@ -46,11 +46,18 @@ function cancelWith(record, next, event) {
     const lost = guard(() => skipped(stateOf(record), stateOf(next))).map((x) => ({ id: `${event.id}-${x.id}`, type: "void", target: x.id }));
     return { ...next, events: [...next.events, ...lost] };
 }
+// A result another module may still be applying stays put until that's settled. clear: the sending itself, once nothing of it is left on the characters.
+function cancelRitual(record, next, event) {
+    const { send } = stateOf(record), after = cancelWith(record, next, event);
+    if (event.clear && (send?.id !== event.target || send.done)) throw new Refused("That was already settled.");
+    if (send && !send.done && !event.clear && stateOf(after).send?.id !== send.id) throw new Refused("The Spell module may still be applying this result. Settle that in the ritual's window first.");
+    return after;
+}
 // Adds one event, or refuses it with the rules' own sentence. The record never holds an event that did nothing when it was made.
 export function addEvent(record, added) {
     const event = { ...guard(() => kindOf(record.kind).stamp?.(stateOf(record), added)), ...added };
     const next = { ...record, events: [...record.events, event] };
-    if (event.type === "void") { if (!readLog(record.events).live.some((e) => e.id === event.target)) throw new Refused("That entry is gone."); return record.kind === "ritual" ? cancelWith(record, next, event) : next; }
+    if (event.type === "void") { if (!readLog(record.events).live.some((e) => e.id === event.target)) throw new Refused("That entry is gone."); return record.kind === "ritual" ? cancelRitual(record, next, event) : next; }
     const refused = guard(() => skipped(stateOf(record), stateOf(next))).find((x) => x.id === event.id);
     if (refused) throw new Refused(refused.why);
     return next;

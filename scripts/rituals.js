@@ -1,7 +1,8 @@
 // Rituals in Foundry: finding them, reading the leader's sheet, rolling the checks and showing PF2e's own text for the result. The rules are in src/ritual/.
-import { isActiveGM, newId } from "./const.js";
+import { newId } from "./const.js";
 import { rollTagged, statisticFor } from "./rolls.js";
 import { Refused } from "../src/engine/commands.js";
+import { resolveDC } from "../src/engine/dc.js";
 import { stateOf } from "../src/records/index.js";
 import { TRADITION_SKILLS, draftSetup, outcomeHTML, readRitual } from "../src/ritual/read.js";
 import { rollFor, secondaryCasters } from "../src/ritual/replay.js";
@@ -51,35 +52,43 @@ export function outcomeFor(state, redraw) {
     if (entry.html == null) { entry.waiting.add(redraw); return null; }
     return { html: entry.html };
 }
-// PF2e Automatic Spell Resolution (0.13 or later) applies some rituals' results and keeps the rules of others as a note. Read once for each ritual.
+// PF2e Automatic Spell Resolution (0.13 or later) applies some rituals' results and keeps the rules of others as a note. Read once for each ritual, from the leader's own copy if there is one.
 const spells = () => { const api = game.modules.get("pf2e-automatic-resolution"); return api?.active && api.api?.rituals?.version === 1 ? api.api.rituals : null; };
 const modes = new Map();
-const ritualOf = async (state) => sheetCopy(state) ?? fromUuid(state.uuid);
-export function sendFor(state, redraw) {
-    if (!state.result) return null;
-    if (state.sent) return { mode: state.sent.mode, sent: state.sent.mode };
-    if (!spells() || !isActiveGM()) return null;
-    if (!modes.has(state.uuid)) {
-        modes.set(state.uuid, null);
-        ritualOf(state).then((item) => (item ? spells().read(item) : { mode: null })).then(({ mode }) => { modes.set(state.uuid, mode); if (mode) redraw(); }, (e) => { modes.delete(state.uuid); console.error(e); });
+export const sending = new Set();
+const userName = (id) => game.users.get(id)?.name ?? "Another GM";
+function modeOf(state, redraw) {
+    const key = sheetCopy(state)?.uuid ?? state.uuid; let entry = modes.get(key);
+    if (!entry) {
+        modes.set(key, entry = { mode: undefined, waiting: new Set() });
+        fromUuid(key).then((item) => (item ? spells().read(item) : { mode: null })).then(({ mode }) => { entry.mode = mode; for (const f of entry.waiting) f(); entry.waiting.clear(); }, (e) => { if (modes.get(key) === entry) modes.delete(key); console.error(e); });
     }
-    const mode = modes.get(state.uuid);
-    return mode === "result" || (mode === "note" && ["success", "criticalSuccess"].includes(state.result.final)) ? { mode, sent: null } : null;
+    if (entry.mode === undefined) { entry.waiting.add(redraw); return null; }
+    return entry.mode;
 }
-// Resolves to true once the Spell module has finished, or false when the GM closed one of its questions.
-export async function sendResult(record, state) {
-    const api = spells(), item = await ritualOf(state), leader = game.actors.get(state.primary.actor);
+export function sendFor(state, redraw) {
+    const { result, send } = state; if (!result) return null;
+    if (send?.done) return { ...send, step: "sent" };
+    if (send && sending.has(send.key)) return { mode: send.mode, step: "busy" };
+    if (send) return send.by !== game.user.id && game.users.get(send.by)?.active ? { mode: send.mode, step: "busy", who: userName(send.by) } : { mode: send.mode, step: "check" };
+    const api = spells(), mode = api ? modeOf(state, redraw) : null, lead = mode ? api.leadGM() : null;
+    if (!lead || (mode === "note" && !["success", "criticalSuccess"].includes(result.final))) return null;
+    return lead === game.user.id ? { mode, step: "ready" } : { mode, step: "other", who: userName(lead) };
+}
+// Applies a result. Resolves to { status: "applied" | "cancelled" | "partial", reason }, and throws only when nothing has changed.
+export async function sendResult(key, state, { targets, live }) {
+    const api = spells(), item = sheetCopy(state) ?? await fromUuid(state.uuid), leader = game.actors.get(state.primary.actor);
     if (!api) throw new Refused("The Spell module isn't active.");
     if (!item || !leader) throw new Refused("The ritual or its leader is gone.");
     const casters = secondaryCasters(state).map((id) => game.actors.get(id)); if (casters.some((a) => !a)) throw new Refused("A secondary caster is gone.");
-    const done = await api.resolve(item, {
-        sourceActor: leader, degree: state.result.final, castRank: state.rank, casters: casters.map((a) => a.uuid), primarySkill: leader.getStatistic?.(statisticFor(leader, state.primary.stat)?.slug)?.slug ?? null,
-        saveDC: saveDC(state), secret: !!state.secret, key: record
+    const tokens = targets.map((t) => fromUuidSync(t.uuid)); if (tokens.some((t, i) => !t?.actor || t.actor.uuid !== targets[i].actor)) throw new Refused("A target is gone. Target the creatures again.");
+    return api.resolve(item, {
+        sourceActor: leader, degree: state.result.final, castRank: state.rank, casters: casters.map((a) => a.uuid), targets: tokens, primarySkill: statisticFor(leader, state.primary.stat)?.slug ?? null,
+        saveDC: saveDC(state), castingDC: resolveDC(state.primary.dc), secret: !!state.secret || !live, key
     });
-    return done.status === "applied";
 }
 export function startRituals() {
-    const forget = (item) => { modes.delete(item.uuid); for (const id of modes.keys()) if (originOf(item) === id) modes.delete(id); for (const key of texts.keys()) if (key.startsWith(`${item.uuid} `)) texts.delete(key); };
+    const forget = (item) => { modes.delete(item.uuid); for (const key of texts.keys()) if (key.startsWith(`${item.uuid} `)) texts.delete(key); };
     Hooks.on("updateItem", forget); Hooks.on("deleteItem", forget);
 }
 // A ritual's saves use the spell DC of its tradition, or 12 + level + the best mental attribute (Player Core p. 389).

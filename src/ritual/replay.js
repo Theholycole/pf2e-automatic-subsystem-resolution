@@ -63,14 +63,15 @@ const APPLY = {
         open(s); const waits = waitsOf(s); if (waits.length) refuse(waits[0]);
         if ((e.actor && e.actor !== s.primary.actor) || (e.stat && e.stat !== s.primary.stat)) refuse("The primary check changed.");
         if (!isDegree(e.degree)) refuse("That isn't a degree of success.");
-        s.result = { rolled: e.degree, final: DEGREES[Math.max(0, DEGREES.indexOf(e.degree) + s.modifier.steps)] };
+        s.result = { rolled: e.degree, final: DEGREES[Math.max(0, DEGREES.indexOf(e.degree) + s.modifier.steps)] }; s.primaryId = e.id;
     },
-    // Another module put this result on the characters.
-    sent(s, e) {
-        if (!s.result) refuse("The ritual has no result yet."); if (s.sent) refuse("That result was already sent.");
-        if (e.degree !== s.result.final) refuse("The result changed.");
-        s.sent = { mode: e.mode === "note" ? "note" : "result" };
+    // Another module is putting this result on the characters: reserved before it starts, for this very primary check, and settled once it's done.
+    send(s, e) {
+        if (!s.result) refuse("The ritual has no result yet."); if (s.send) refuse(s.send.done ? "That result was already sent." : "That result is already being sent.");
+        if (!e.key || e.primary !== s.primaryId || e.degree !== s.result.final) refuse("The result changed.");
+        s.send = { id: e.id, key: e.key, mode: e.mode === "note" ? "note" : "result", by: e.by ?? null, done: false, hand: false };
     },
+    sent(s, e) { if (!s.send || s.send.key !== e.key) refuse("That result was cleared in the meantime. Check the characters."); if (s.send.done) refuse("That result was already sent."); s.send.done = true; s.send.hand = !!e.hand; },
     end(s, e) { open(s); s.ended = true; if (e.read) s.told.push(String(e.read)); },
     tell(s, e) { const read = String(e.read ?? "").trim(); if (!read) refuse("Write something first."); s.told.push(read); }
 };
@@ -92,7 +93,7 @@ export function modifierOf(checks) {
 export function replay(setup, events = []) {
     validate(setup);
     const s = structuredClone(setup);
-    Object.assign(s, { helpers: s.helpers ?? [], target: s.target ?? { name: "", level: null }, show: s.show ?? {}, elapsed: 0, left: s.time.amount, costReady: false, result: null, sent: null, ended: false, told: [] });
+    Object.assign(s, { helpers: s.helpers ?? [], target: s.target ?? { name: "", level: null }, show: s.show ?? {}, elapsed: 0, left: s.time.amount, costReady: false, result: null, primaryId: null, send: null, ended: false, told: [] });
     s.checks = s.checks.map((c) => ({ ...c, actor: c.actor ?? null, waived: false, result: null })); s.modifier = modifierOf(s.checks);
     const { live, repeated } = readLog(events), ignored = repeated.map((e) => ({ id: e?.id, why: "That was already recorded." }));
     for (const e of live) {

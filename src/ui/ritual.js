@@ -53,10 +53,15 @@ function secondary(s, names, statLabel, people, mine) {
         rows.join("") + (s.helpers.length ? line("Helping without a check — " + s.helpers.map(a=>nameOf(names,a)).join(", ")) : "")) : "";
 }
 
-// send: { mode, sent } when the Spell module can take this result, or null.
-const sending = send => !send ? "" : send.sent ? line(send.sent === "note" ? "The Spell module has added the ritual's note." : "The Spell module has applied this result.")
-    : line(send.mode === "note" ? "The Spell module can keep the ritual's rules as a note. Target any creatures it affects first." : "The Spell module can apply this result. Target any creatures it affects first.") +
-        row(btn("ritualSend",send.mode === "note" ? "Add note" : "Apply result",{},true));
+// send: where the result stands with the Spell module, or null when that module can't take it. who: the GM applying it, or the one who can.
+const SENDING = {
+    ready: (s) => line(s.mode === "note" ? "The Spell module can keep the ritual's rules as a note. Target any creatures it affects first." : "The Spell module can apply this result. Target any creatures it affects first.") + row(btn("ritualSend",s.mode === "note" ? "Add note" : "Apply result",{},true)),
+    other: (s) => line(`${s.who} can ${s.mode === "note" ? "add the ritual's note" : "apply this result"} with the Spell module.`),
+    busy: (s) => line(s.who ? `${s.who} is applying this result with the Spell module.` : "The Spell module is applying this result."),
+    check: () => line("The Spell module didn't confirm this result. Check the characters, then choose.") + row(btn("ritualSent","It was applied",{},true),btn("ritualUnsent","Clear and try again")),
+    sent: (s) => line(s.hand ? "You marked this result as applied." : s.mode === "note" ? "The Spell module has added the ritual's note." : "The Spell module has applied this result.")
+};
+const sending = send => send ? SENDING[send.step](send) : "";
 function outcomeText(s,html,send) {
     if (s.ended) return panel("Ritual stopped","");
     if (!s.result) return "";

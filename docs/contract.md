@@ -304,7 +304,7 @@ A ritual is a record of kind `ritual` (Player Core p. 389). It starts from any P
 
 ### Events
 
-`time { amount }`, `assign { check, actor }`, `waive { check }` (nobody attempts it), `check { check, stat, degree, actor? }`, `cost` (the components are ready), `primary { degree }`, `end { read? }` (stopped before the primary check), `tell { read }` (words for the players), `sent { degree, mode }` (the Spell module took the result), `void { target }`.
+`time { amount }`, `assign { check, actor }`, `waive { check }` (nobody attempts it), `check { check, stat, degree, actor? }`, `cost` (the components are ready), `primary { degree }`, `end { read? }` (stopped before the primary check), `tell { read }` (words for the players), `send { key, primary, degree, mode, by }` (the Spell module is about to apply this primary check's result), `sent { key, hand }` (it has, or the GM says so), `void { target }`.
 
 The primary check waits for the casting time, every secondary check (rolled or waived) and the components. PF2e's fortune and misfortune effects can't change a ritual's checks, so a reroll never replaces a result. The GM can undo it and enter another.
 
@@ -316,7 +316,7 @@ A roll starts with a one-use plan from the active GM's client (`ritualRoll`). Th
 
 ### State
 
-`{ ...setup, status, elapsed, left, checks: [{ ...check, waived, result: { stat, degree } | null }], ready, waits: [sentence], modifier: { bonus, penalty, steps }, costReady, costUsed, result: { rolled, final } | null, sent: { mode } | null, ended, told: [text], ignored }`
+`{ ...setup, status, elapsed, left, checks: [{ ...check, waived, result: { stat, degree } | null }], ready, waits: [sentence], modifier: { bonus, penalty, steps }, costReady, costUsed, result: { rolled, final } | null, primaryId, send: { id, key, mode, by, done, hand } | null, ended, told: [text], ignored }`
 
 - `status` is `casting`, `culmination` (the time is done), `done` or `ended`. `waits` says what the primary check still waits for, and `ready` is true when it's empty.
 - One critical success gives +2 and one failure or critical failure gives -4. Circumstance modifiers of the same kind don't add up. Every critical failure lowers the primary check's result one step.
@@ -327,7 +327,7 @@ A roll starts with a one-use plan from the active GM's client (`ritualRoll`). Th
 
 ### Screens and forms
 
-- `ritual({ state, names, people, statLabel, outcome, saveDC, onSheet, send })` for the GM. `send` is `{ mode: "result" | "note", sent }` when the Spell module can take the result, or null. `people` is `[{ id, name }]`, everyone who could take a check. `outcome` is `{ html }`, PF2e's own text for the final degree, already made safe by Foundry, so it's the one string that isn't escaped. It's null until there's a result. `onSheet` says whether the ritual's card can be posted from the caster's sheet.
+- `ritual({ state, names, people, statLabel, outcome, saveDC, onSheet, send })` for the GM. `send` is `{ mode: "result" | "note", step, who, hand }`, or null when the Spell module can't take the result. `step`: `ready`, `other` (another GM can), `busy`, `check` (unconfirmed, so the GM checks by hand) or `sent`. While a sending is unsettled, undoing the result is refused; `void { clear: true }` clears the sending itself. `people` is `[{ id, name }]`, everyone who could take a check. `outcome` is `{ html }`, PF2e's own text for the final degree, already made safe by Foundry, so it's the one string that isn't escaped. It's null until there's a result. `onSheet` says whether the ritual's card can be posted from the caster's sheet.
 - `ritualPlayer({ view, names, myActors, statLabel })`.
 - `ritualPickForm({ rituals, people, values, error })` and `readRitualPick(fields)` give `{ uuid, actor, rank, target, targetLevel }`. `rituals` is `[{ uuid, name, rank, known: [actorId] }]`, `people` is `[{ id, name, level }]`. A blank rank means the ritual's own.
 - `ritualForm({ draft, ritual, people, statLabel, values, error })` and `readRitual(fields, draft)` give the setup. `draft.notes` are shown first.
@@ -339,7 +339,7 @@ A roll starts with a one-use plan from the active GM's client (`ritualRoll`). Th
 | ritualWaive | check |
 | ritualRoll | check, stat. With no check it's the primary one. Both screens use it. |
 | ritualResult | check, stat, degree. With no check it's the primary one. |
-| ritualCost, ritualEnd, ritualTell, ritualCard, ritualHistory | none |
+| ritualCost, ritualEnd, ritualTell, ritualCard, ritualSend, ritualSent, ritualUnsent, ritualHistory | none |
 
 ## On the map
 
