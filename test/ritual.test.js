@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { draftSetup, outcomeHTML, readCost, readPrimary, readRitual, readSecondary, readTable, readTime } from "../src/ritual/read.js";
+import { replay, rollFor } from "../src/ritual/replay.js";
+import { publicView } from "../src/ritual/view.js";
+import { addEvent, membersOf, newRecord, publicRecord, stateOf, undoCost } from "../src/records/index.js";
+
+const stats = (text, n) => readSecondary(text, n).map((g) => g.options.map((o) => o.stat).join("|"));
+const spell = (over = {}) => ({ uuid: "U", name: "Test Rite", system: { level: { value: 2 }, time: { value: "1 day" }, cost: { value: "rare oils worth 10 gp × the target's level" }, target: { value: "1 creature" }, description: { value: "" },
+    ritual: { primary: { check: "Arcana (expert) or Religion (master)" }, secondary: { casters: 2, checks: "Arcana or Religion (whichever isn't used for the primary check), Crafting" } }, ...over } });
+
+test("Ritual checks: one list with 'or' is a choice, commas alone are separate checks", () => {
+    assert.deepEqual(readPrimary("Nature or Religion (master, the check has the secret trait)"), { text: "Nature or Religion (master, the check has the secret trait)", options: [{ stat: "nature", rank: "master" }, { stat: "religion", rank: "master" }], dc: null, secret: true });
+    assert.deepEqual(readPrimary("Cooking Lore (expert) or Crafting (master)").options, [{ stat: "lore:cooking", rank: "expert" }, { stat: "crafting", rank: "master" }]);
+    assert.equal(readPrimary("DC 29 Nature or Religion").dc, 29); assert.equal(readPrimary("DC 24 Nature (master) or DC 29 Nature (expert)").dc, null);
+    assert.equal(readPrimary("Arcana, Nature, Occultism, or Religion matching the ley line's tradition (legendary)").options.length, 4);
+    assert.deepEqual(stats("Crafting, Performance, Society", 3), ["crafting", "performance", "society"]);
+    assert.deepEqual(stats("Arcana, Medicine, or Occultism", 2), ["arcana|medicine|occultism"]);
+    assert.deepEqual(stats("Deception; Society or Survival; Stealth", 3), ["deception", "society|survival", "stealth"]);
+    assert.deepEqual(stats("Arcana or Nature, Athletics", 3), ["arcana|nature", "athletics"]);
+    assert.deepEqual(stats("Nature, Occultism or Religion (whichever is used for the primary check)", 1), ["nature|occultism|religion"]);
+    assert.deepEqual(stats("Arcana, Nature, Occultism, or Religion (whichever is used for the primary check) and Warfare Lore", 2), ["arcana|nature|occultism|religion", "lore:warfare"]);
+    assert.deepEqual(stats("", 0), []);
+});
+test("Ritual time and cost, with a target below 1st level counting as 1", () => {
+    assert.deepEqual(readTime("1 week"), { amount: 7, unit: "days" }); assert.deepEqual(readTime("1 hour"), { amount: 1, unit: "hours" }); assert.equal(readTime("see text"), null);
+    const cp = (text, on) => readCost(text, { rank: 3, casterLevel: 6, targetLevel: 4, helpers: 2, ...on }).cp;
+    assert.equal(cp("inks worth a total value of 100 gp × the spell rank × the target's level"), 120000);
+    assert.equal(cp("rare herbs worth a total value of the target's level (minimum 1) × 25 gp", { targetLevel: -1 }), 2500);
+    assert.equal(cp("silks worth a total value of 20 gp x the spell rank"), 6000); assert.equal(cp("oils worth 10 gp × the primary caster's level"), 6000);
+    assert.equal(cp("tokens worth 20 gp per secondary caster"), 4000); assert.equal(cp("clay worth spell rank × 20 gp"), 6000); assert.equal(cp("herbs worth 15 gp per spell rank"), 4500);
+    assert.equal(cp("rare incense worth 1,500 gp"), 150000); assert.equal(cp(""), 0);
+    for (const text of ["a gem worth the target's level × 5 gp, for each target", "six sets of rare herbs, each worth a total of 50 gp", "oils worth 5 gp x the rank of the spell to be stored", "a mirror worth 100 gp and needles worth 1 gp each", "the mindscape's anchors"]) assert.equal(cp(text), null, text);
+    assert.equal(cp("oils worth 10 gp × the target's level", { targetLevel: null }), null);
+    const table = readTable("<table><tr><th>Creature Level</th></tr><tr><td>-1 or 0</td><td>2</td><td>15 gp</td></tr><tr><td>7</td><td>5</td><td>1,080 gp</td></tr></table>");
+    assert.deepEqual(table, [{ levels: [-1, 0], rank: 2, gp: 15 }, { levels: [7], rank: 5, gp: 1080 }]);
+    assert.equal(cp("black onyx, see Creature Creation Rituals table", { targetLevel: -1, table }), 1500);
+    assert.match(readCost("black onyx, see Creature Creation Rituals table", { rank: 3, targetLevel: 7, table }).note, /rank 5/);
+});
+test("The text for a result brings the one it builds on, and stops at the next section", () => {
+    const html = "<p>Body.</p><hr /><p><strong>Critical Success</strong> Great.</p>\n<p><strong>Success</strong> As critical success, except small.</p><p><strong>Failure</strong> Nothing.</p><p><strong>Critical Failure</strong> Bad.</p><hr /><p><strong>Heightened (5th)</strong> More.</p>";
+    assert.match(outcomeHTML(html, "success"), /^<p><strong>Success[\s\S]*Critical Success<\/strong> Great/); assert.doesNotMatch(outcomeHTML(html, "success"), /Nothing/);
+    assert.doesNotMatch(outcomeHTML(html, "criticalFailure"), /Heightened/); assert.equal(outcomeHTML("<p>None.</p>", "success"), null);
+});
+test("A draft: DCs for twice the rank, the skill the leader is best trained for, and the checks that depend on it", () => {
+    const rank = { arcana: 1, religion: 3 }, d = draftSetup(readRitual(spell()), { rank: 3, casterLevel: 5, targetLevel: 4, rankOf: (s) => rank[s] ?? 0 });
+    assert.equal(d.setup.primary.stat, "religion"); assert.deepEqual(d.setup.primary.dc, { type: "level", level: 6, adjust: "very-hard" });
+    assert.deepEqual(d.setup.checks.map((c) => c.stats), [["arcana"], ["crafting"]]); assert.equal(d.setup.cost.cp, 4000); assert.deepEqual(d.notes, []);
+    assert.match(draftSetup(readRitual(spell()), { rank: 4, casterLevel: 5, targetLevel: 1 }).notes.join(" "), /rank 3 at most/);
+    assert.throws(() => draftSetup(readRitual(spell()), { rank: 1 }), RangeError); assert.throws(() => readRitual({ system: {} }), RangeError);
+});
+
+const setup = (over = {}) => ({ uuid: "U", name: "Rite", baseRank: 2, rank: 2, needed: 2, primary: { actor: "A", stat: "religion", needs: "expert", dc: { type: "level", level: 4, adjust: "very-hard" } },
+    checks: [{ id: "c1", actor: "B", stats: ["arcana", "occultism"], dc: { type: "level", level: 4, adjust: "standard" } }, { id: "c2", actor: "C", stats: ["crafting"], dc: { type: "level", level: 4, adjust: "standard" } }],
+    helpers: ["D"], target: { name: "The mayor", level: 3 }, time: { amount: 2, unit: "days" }, cost: { text: "oils", cp: 3000 }, secret: false, show: { dcs: false, target: true }, read: "", gm: "PRIVATE", ...over });
+let n = 0; const ev = (type, more = {}) => ({ id: `e${++n}`, type, ...more });
+const roll = (check, degree, stat = check === "c1" ? "arcana" : "crafting") => ev("check", { check, stat, degree });
+const done = (a, b) => [ev("time", { amount: 2 }), ev("cost"), roll("c1", a), roll("c2", b)];
+
+test("The primary check waits for the time, the secondary checks and the components", () => {
+    let s = replay(setup()); assert.deepEqual([s.status, s.waits.length, s.ready], ["casting", 3, false]);
+    s = replay(setup(), [ev("time", { amount: 1 })]); assert.deepEqual([s.left, s.waits[0]], [1, "1 day of casting left."]);
+    s = replay(setup(), [ev("primary", { degree: "success" })]); assert.equal(s.result, null); assert.match(s.ignored[0].why, /casting left/);
+    s = replay(setup(), [ev("time", { amount: 9 }), roll("c1", "success"), ev("waive", { check: "c2" }), ev("cost")]); assert.deepEqual([s.status, s.ready, s.elapsed], ["culmination", true, 2]);
+    assert.equal(replay(setup({ cost: { text: "", cp: 0 } }), [ev("time", { amount: 2 }), roll("c1", "success"), roll("c2", "success")]).ready, true);
+});
+test("Secondary results: +2 and -4 each count once, and each critical failure lowers the result a step", () => {
+    const m = (a, b) => replay(setup(), done(a, b)).modifier;
+    assert.deepEqual(m("success", "success"), { bonus: 0, penalty: 0, steps: 0 }); assert.deepEqual(m("criticalSuccess", "criticalSuccess"), { bonus: 2, penalty: 0, steps: 0 });
+    assert.deepEqual(m("criticalSuccess", "failure"), { bonus: 2, penalty: -4, steps: 0 }); assert.deepEqual(m("failure", "failure"), { bonus: 0, penalty: -4, steps: 0 }); assert.deepEqual(m("criticalFailure", "criticalFailure"), { bonus: 0, penalty: -4, steps: -2 });
+    const final = (a, b, d) => replay(setup(), [...done(a, b), ev("primary", { degree: d })]).result;
+    assert.deepEqual(final("criticalFailure", "success", "criticalSuccess"), { rolled: "criticalSuccess", final: "success" }); assert.equal(final("criticalFailure", "criticalFailure", "failure").final, "criticalFailure");
+    assert.deepEqual(rollFor(replay(setup(), done("criticalSuccess", "failure")), null), { actor: "A", stat: "religion", dc: 24, secret: false, modifiers: [{ slug: "ritual-help", label: "Secondary casters", modifier: 2 }, { slug: "ritual-hindrance", label: "Failed secondary check", modifier: -4 }] });
+});
+test("Each caster has one part, and a check is settled once by whoever holds it", () => {
+    for (const bad of [{ helpers: ["A"] }, { helpers: ["B"] }, { primary: { actor: null, stat: "religion", dc: { type: "fixed", value: 1 } } }, { time: { amount: 0, unit: "days" } }, { rank: 1 }, { cost: { text: "", cp: 1.5 } }]) assert.throws(() => replay(setup(bad)), RangeError);
+    const why = (...events) => replay(setup(), events).ignored.map((x) => x.why).join();
+    assert.match(why(roll("c1", "success", "crafting")), /doesn't use/); assert.match(why(roll("c1", "success"), roll("c1", "failure")), /already settled/);
+    assert.match(why(ev("assign", { check: "c1", actor: "C" })), /already has a part/); assert.match(why(ev("assign", { check: "c1", actor: "A" })), /already has a part/);
+    const s = replay(setup(), [ev("assign", { check: "c1", actor: "D" })]); assert.deepEqual([s.checks[0].actor, s.helpers], ["D", []]);
+    assert.match(why(ev("assign", { check: "c1", actor: "D" }), ev("check", { check: "c1", stat: "arcana", degree: "success", actor: "B" })), /Someone else/);
+    assert.match(why(ev("assign", { check: "c1", actor: null }), roll("c1", "success")), /Choose who/);
+    assert.throws(() => rollFor(replay(setup(), [ev("waive", { check: "c1" })]), "c1"), /settled/); assert.throws(() => rollFor(replay(setup()), null), /casting left/);
+    assert.match(why(ev("end"), ev("time", { amount: 1 })), /stopped/);
+});
+test("A ritual record: undoing a secondary check takes back the primary one that counted on it", () => {
+    let r = newRecord({ kind: "ritual", title: "Rite", setup: setup() }); assert.deepEqual(membersOf(r), ["A", "B", "C", "D"]);
+    for (const e of done("success", "failure")) r = addEvent(r, e);
+    r = addEvent(r, { id: "main", type: "primary", degree: "success" }); assert.deepEqual([stateOf(r).status, stateOf(r).costUsed], ["done", true]);
+    const helper = r.events.find((e) => e.check === "c2"); assert.deepEqual(undoCost(r, helper.id), ["main"]);
+    assert.throws(() => addEvent(r, ev("time", { amount: 1 })), /done/); assert.equal(stateOf(addEvent(r, ev("tell", { read: "Bells ring." }))).told[0], "Bells ring.");
+});
+test("Players never get GM notes, private DCs or a secret result", () => {
+    const events = [...done("success", "criticalFailure"), ev("primary", { degree: "success" })];
+    const v = publicView(replay(setup({ secret: true, show: { dcs: false, target: false } }), events)), text = JSON.stringify(v);
+    assert.deepEqual([v.result, v.status, v.target, v.primary.dc, v.checks[0].dc], [null, "done", "", null, null]); assert.doesNotMatch(text, /PRIVATE|mayor|3000|"ignored"|rolled/);
+    assert.deepEqual(publicView(replay(setup(), events)).result, { rolled: "success", final: "failure" }); assert.equal(publicView(replay(setup({ show: { dcs: true } }))).primary.dc, 24);
+    let r = newRecord({ kind: "ritual", title: "Rite", setup: setup() }); assert.deepEqual(publicRecord(r, ["B"]).members, ["A", "B", "C", "D"]);
+});

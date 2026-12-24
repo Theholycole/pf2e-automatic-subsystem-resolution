@@ -279,7 +279,7 @@ Commands through `ask`: the GM's `recordCreate { kind, title, setup }`, `recordE
 
 ## Rituals
 
-A ritual is a record of kind `ritual` (Player Core pp. 388-389). It starts from any PF2e spell that has ritual data. The GM can change everything read from it.
+A ritual is a record of kind `ritual` (Player Core p. 389). It starts from any PF2e spell that has ritual data. The GM can change everything read from it.
 
 `src/ritual/read.js` turns PF2e's text into a draft: `readRitual(source)`, then `draftSetup(ritual, { rank, casterLevel, targetLevel, stat })`. What it can't read stays as text for the GM, with a sentence in `draft.notes`.
 
@@ -304,7 +304,7 @@ A ritual is a record of kind `ritual` (Player Core pp. 388-389). It starts from 
 
 ### Events
 
-`time { amount }`, `assign { check, actor }`, `waive { check }` (nobody attempts it), `check { check, stat, degree }`, `cost` (the components are ready), `primary { degree }`, `end { read? }` (stopped before the primary check), `tell { read }` (words for the players), `void { target }`.
+`time { amount }`, `assign { check, actor }`, `waive { check }` (nobody attempts it), `check { check, stat, degree, actor? }`, `cost` (the components are ready), `primary { degree }`, `end { read? }` (stopped before the primary check), `tell { read }` (words for the players), `void { target }`.
 
 The primary check waits for the casting time, every secondary check (rolled or waived) and the components. PF2e's fortune and misfortune effects can't change a ritual's checks, so a reroll never replaces a result. The GM can undo it and enter another.
 
@@ -317,11 +317,11 @@ The primary check waits for the casting time, every secondary check (rolled or w
 
 ### Player's copy
 
-`publicView(state, ownedIds)` has `{ name, rank, target, status, elapsed, time, read, told, cost: { text, ready }, checks: [{ id, actor, stats, dc, waived, done, stat, degree }], primary: { actor, stat, dc, ready }, result, secret, ended }`. `dc` is null unless the GM shows DCs. In a secret ritual `result` is null, and `status` is `done` once it's rolled.
+`publicView(state)` has `{ name, rank, target, status, elapsed, time, read, told, helpers, cost: { text, ready }, checks: [{ id, actor, stats, dc, waived, done, stat, degree }], primary: { actor, stat, dc, ready }, result, secret, ended }`. `dc` is null unless the GM shows DCs. In a secret ritual `result` is null, and `status` is `done` once it's rolled.
 
 ### Screens and forms
 
-- `ritual({ state, names, statLabel, outcome, saveDC, onSheet })` for the GM. `outcome` is `{ html }`, PF2e's own text for the final degree, already made safe by Foundry, so it's the one string that isn't escaped. It's null until there's a result. `onSheet` says whether the ritual's card can be posted from the caster's sheet.
+- `ritual({ state, names, people, statLabel, outcome, saveDC, onSheet })` for the GM. `people` is `[{ id, name }]`, everyone who could take a check. `outcome` is `{ html }`, PF2e's own text for the final degree, already made safe by Foundry, so it's the one string that isn't escaped. It's null until there's a result. `onSheet` says whether the ritual's card can be posted from the caster's sheet.
 - `ritualPlayer({ view, names, myActors, statLabel })`.
 - `ritualPickForm({ rituals, people, values, error })` and `readRitualPick(fields)` give `{ uuid, actor, rank, target, targetLevel }`. `rituals` is `[{ uuid, name, rank, known: [actorId] }]`, `people` is `[{ id, name, level }]`. A blank rank means the ritual's own.
 - `ritualForm({ draft, ritual, people, statLabel, values, error })` and `readRitual(fields, draft)` give the setup. `draft.notes` are shown first.

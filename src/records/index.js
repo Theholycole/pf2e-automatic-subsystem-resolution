@@ -1,4 +1,4 @@
-// The long records beside scenes: journeys, downtime, duels and the campaign. All four are a setup and a list of events, so they are stored, shared and undone alike.
+// The long records beside scenes: journeys, downtime, duels, rituals and the campaign. All of them are a setup and a list of events, so they are stored, shared and undone alike.
 // record: { schema, id, kind, title, setup, events, live }
 import { readLog } from "../engine/log.js";
 import { Refused } from "../engine/commands.js";
@@ -8,6 +8,8 @@ import { replay as downtime, settlement } from "../downtime/replay.js";
 import { publicView as downtimeView } from "../downtime/view.js";
 import { replay as duel } from "../duel/replay.js";
 import { duelView } from "../duel/rules.js";
+import { replay as ritual } from "../ritual/replay.js";
+import { publicView as ritualView } from "../ritual/view.js";
 import { replay as campaign, publicView as campaignView } from "../campaign/replay.js";
 
 // What a confirmation is for. A window that was open while the result changed confirms nothing.
@@ -18,11 +20,13 @@ function settleStamp(s, e) {
     return { confirmed };
 }
 // members: who takes part. stamp: what every event of this kind remembers. seen: which members a player hears about.
+const castersOf = (setup) => [...new Set([setup.primary.actor, ...setup.checks.map((c) => c.actor), ...(setup.helpers ?? [])].filter(Boolean))];
 const partyOf = (setup) => setup.party.map((m) => m.id);
 export const KINDS = {
     journey: { label: "Journey", replay: journey, members: partyOf, view: (s, r) => journeyView(s, r) },
     downtime: { label: "Downtime", replay: downtime, members: partyOf, stamp: settleStamp, seen: (ids, owned) => ids.filter((id) => owned.includes(id)), view: (s, r, owned) => downtimeView(s, owned) },
     duel: { label: "Duel", replay: duel, stamp: (s) => ({ round: s.round }), members: (setup) => setup.duelists, view: (s, r, owned) => duelView(s, s.duelists.find((d) => owned.includes(d)) ?? null) },
+    ritual: { label: "Ritual", replay: ritual, members: castersOf, view: (s) => ritualView(s) },
     campaign: { label: "Campaign", replay: campaign, members: () => [], view: (s) => campaignView(s) }
 };
 const kindOf = (kind) => (Object.hasOwn(KINDS, kind) ? KINDS[kind] : (() => { throw new Refused("Unknown kind of record."); })());
