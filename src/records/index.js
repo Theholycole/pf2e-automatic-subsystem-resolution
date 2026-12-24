@@ -50,10 +50,16 @@ export function addEvent(record, added) {
     if (refused) throw new Refused(refused.why);
     return next;
 }
-// A new setup for the same steps, refused if any of them would stop counting.
+// A ritual's setup with everyone in the part they have now, for editing.
+export function currentSetup(record) {
+    const s = stateOf(record), setup = structuredClone(record.setup);
+    return { ...setup, helpers: [...s.helpers], checks: setup.checks.map((c) => ({ ...c, actor: s.checks.find((x) => x.id === c.id).actor })) };
+}
+// A new setup for the same steps, refused if any of them would stop counting. It says who has each part, so earlier assignments fold into it.
 export function changeSetup(record, setup) {
     if (record.kind !== "ritual") throw new Refused("Only a ritual can be edited.");
-    const next = { ...record, setup: structuredClone(setup) }, lost = guard(() => skipped(stateOf(record), stateOf(next)))[0];
+    const folded = new Set(record.events.filter((e) => e.type === "assign").map((e) => e.id));
+    const next = { ...record, setup: structuredClone(setup), events: record.events.filter((e) => !folded.has(e.id) && !(e.type === "void" && folded.has(e.target))) }, lost = guard(() => skipped(stateOf(record), stateOf(next)))[0];
     if (lost) throw new Refused(`That change doesn't fit what has already happened. ${lost.why}`);
     return next;
 }

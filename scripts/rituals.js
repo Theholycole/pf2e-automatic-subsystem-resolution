@@ -61,7 +61,7 @@ const sum = (s) => { const m = modifierOf(s.checks); return String(m.bonus + m.p
 export const planRoll = (s, check, stat) => ({ ...rollFor(s, check || null, stat || null), showDC: !!s.show.dcs, title: s.name, sum: check ? "0" : sum(s) });
 // Statistics can hold a colon or a space (lore:ley line), which PF2e's roll options and our own tag can't.
 export const rollRitual = (record, check, plan, { event = null, skipDialog } = {}) => rollTagged(game.actors.get(plan.actor), {
-    stat: plan.stat, dc: { value: plan.dc, visible: plan.showDC }, secret: plan.secret, title: plan.title, event, skipDialog,
+    stat: plan.stat, dc: { value: plan.dc, visible: plan.showDC }, secret: plan.secret, private: plan.private, title: plan.title, event, skipDialog,
     modifiers: plan.modifiers.map((m) => new game.pf2e.Modifier({ ...m, type: "circumstance" })), tag: ["record", record, "ritual", check || "main", newId(), encodeURIComponent(plan.stat), plan.actor, plan.sum]
 });
 // The step a finished roll stands for. Throws Refused when the ritual has moved on since it was made.

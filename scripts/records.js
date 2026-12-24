@@ -7,7 +7,7 @@ import { fighters, partyLevel, publicName, sheets } from "./party.js";
 import { readRoll, rollTagged, statLabel, statisticFor } from "./rolls.js";
 import { Refused } from "../src/engine/commands.js";
 import { readLog } from "../src/engine/log.js";
-import { KINDS, addEvent, changeSetup, membersOf, newRecord, publicRecord, replaceRoll, stateOf, undoCost } from "../src/records/index.js";
+import { KINDS, addEvent, changeSetup, currentSetup, membersOf, newRecord, publicRecord, replaceRoll, stateOf, undoCost } from "../src/records/index.js";
 import { events as journeyEvents } from "../src/content/exploration.js";
 import { events as leadEvents } from "../src/content/leadership.js";
 import { offers } from "../src/content/downtime.js";
@@ -53,7 +53,7 @@ ops.set("recordSetup", { run: ({ record, setup }) => store(record, (r) => change
 ops.set("ritualRoll", { player: true, run: ({ record, check, stat }, user) => {
     const r = gmRecord(record);
     if (r.kind !== "ritual" || (!user.isGM && !r.live)) throw new Refused("That ritual isn't open.");
-    const plan = planRoll(stateOf(r), check, stat);
+    const plan = { ...planRoll(stateOf(r), check, stat), private: !r.live };
     if (!byOf(user).gm && !byOf(user).owns(plan.actor)) throw new Refused("That isn't your character's check.");
     return plan;
 } });
@@ -275,7 +275,7 @@ async function newRitual() {
     return fill(read.ritual.name, (x) => F.ritualForm({ ...x, draft: read.draft, ritual: read.ritual, people, statLabel }), (f) => ask("recordCreate", { kind: "ritual", title: read.ritual.name, setup: F.readRitual(f, read.draft) }), "Create");
 }
 async function editRitual(record) {
-    const people = fighters().map((p) => ({ ...p, level: game.actors.get(p.id).level })), draft = { notes: [], setup: record.setup };
+    const people = fighters().map((p) => ({ ...p, level: game.actors.get(p.id).level })), draft = { notes: [], setup: currentSetup(record) };
     return fill(record.title, (x) => F.ritualForm({ ...x, draft, ritual: null, people, statLabel }), (f) => ask("recordSetup", { record: record.id, setup: F.readRitual(f, draft) }));
 }
 // Asks for what a new record needs. Resolves to its id, or null.

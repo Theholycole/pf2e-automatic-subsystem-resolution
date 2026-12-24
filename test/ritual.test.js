@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { draftSetup, outcomeHTML, readCost, readPrimary, readRitual, readSecondary, readTable, readTime } from "../src/ritual/read.js";
 import { replay, rollFor } from "../src/ritual/replay.js";
 import { publicView } from "../src/ritual/view.js";
-import { addEvent, changeSetup, membersOf, newRecord, publicRecord, stateOf, undoCost } from "../src/records/index.js";
+import { addEvent, changeSetup, currentSetup, membersOf, newRecord, publicRecord, stateOf, undoCost } from "../src/records/index.js";
 
 const stats = (text, n) => readSecondary(text, n).map((g) => g.options.map((o) => o.stat).join("|"));
 const spell = (over = {}) => ({ uuid: "U", name: "Test Rite", system: { level: { value: 2 }, time: { value: "1 day" }, cost: { value: "rare oils worth 10 gp × the target's level" }, target: { value: "1 creature" }, description: { value: "" },
@@ -101,4 +101,11 @@ test("A ritual can be corrected while its steps still count, and a new caster be
     let r = newRecord({ kind: "ritual", title: "Rite", setup: setup() }); r = addEvent(r, ev("assign", { check: "c1", actor: "E" })); assert.deepEqual(membersOf(r), ["A", "B", "C", "D", "E"]);
     r = addEvent(r, roll("c1", "success")); assert.equal(stateOf(changeSetup(r, setup({ rank: 3 }))).rank, 3);
     assert.throws(() => changeSetup(r, setup({ checks: [setup().checks[1]] })), /doesn't fit/); assert.throws(() => changeSetup(r, setup({ rank: 1 })), /rank/);
+});
+test("Editing starts from who has each part now, and a caster changed there isn't put back by an old assignment", () => {
+    let r = newRecord({ kind: "ritual", title: "Rite", setup: setup() });
+    for (const e of [ev("assign", { check: "c1", actor: "D" }), roll("c2", "success"), ev("assign", { check: "c1", actor: null }), ev("assign", { check: "c1", actor: "E" })]) r = addEvent(r, e);
+    const now = currentSetup(r); assert.deepEqual([now.checks.map((c) => c.actor), now.helpers], [["E", "C"], []]);
+    assert.deepEqual(stateOf(changeSetup(r, now)), { ...stateOf(r) });
+    now.checks[0].actor = "F"; const next = changeSetup(r, now); assert.equal(stateOf(next).checks[0].actor, "F"); assert.equal(stateOf(next).checks[1].result.degree, "success"); assert.deepEqual(stateOf(next).ignored, []);
 });
