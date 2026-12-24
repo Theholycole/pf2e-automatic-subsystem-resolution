@@ -82,7 +82,7 @@ const STEPS = { interval: "Time passed", hex: "Hexploration activity", march: "F
 export function describe(e, names = {}, titles = {}) {
     const ritual = { time: "Casting time advanced", assign: e.actor ? "Caster assigned" : "Caster removed", waive: "Check waived", check: "Secondary check", cost: "Components ready", primary: "Primary check", tell: "Told players", end: "Ritual stopped" };
     if (Object.hasOwn(ritual,e.type) && !(e.type === "end" && e.why)) {
-        const detail = [ritual[e.type], e.check, names[e.actor], e.stat && words(e.stat.replace(/^lore:(.*)$/, "$1 Lore")), e.degree && words(e.degree.replace(/([A-Z])/g," $1").toLowerCase()), e.amount && "+" + e.amount];
+        const detail = [ritual[e.type], titles[e.check] ?? e.check, names[e.actor], e.stat && words(e.stat.replace(/^lore:(.*)$/, "$1 Lore")), e.degree && words(e.degree.replace(/([A-Z])/g," $1").toLowerCase()), e.amount && "+" + e.amount];
         return { id:e.id, what:detail.filter(Boolean).join(" · "), note:e.read ?? "" };
     }
     const more = [names[e.actor ?? e.data?.actor], titles[e.project ?? e.item ?? e.group ?? e.thread ?? e.target] ?? e.data?.title ?? e.data?.name ?? e.title, e.minutes && `${e.minutes} minutes`, e.days && `${e.days} ${e.days === 1 ? "day" : "days"}`, e.degree && words(e.degree.replace(/([A-Z])/g, " $1").toLowerCase()), e.activity && words(e.activity), e.hex?.terrain && words(e.hex.terrain), e.type === "show" && (e.on ? "Shown" : "Hidden"), e.delta && `${e.delta > 0 ? "+" : "−"}${Math.abs(e.delta)}`, e.kind && words(e.kind), e.base].filter(Boolean);

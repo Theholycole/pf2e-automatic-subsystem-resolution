@@ -13,7 +13,7 @@ import { events as leadEvents } from "../src/content/leadership.js";
 import { offers } from "../src/content/downtime.js";
 import { change } from "../src/campaign/reputation.js";
 import { settlement } from "../src/downtime/replay.js";
-import { coins } from "../src/ui/parts.js";
+import { coins, words } from "../src/ui/parts.js";
 import { TRADITIONS } from "../src/duel/rules.js";
 import { allRituals, draftFor, outcomeFor, planRoll, rollRitual, saveDC, sheetCopy, stepFrom } from "./rituals.js";
 
@@ -104,6 +104,9 @@ async function onRoll(message) {
         if (roll.reroll) return replaceRoll(r, attempt, { degree: roll.degree, messageId: message.id, id: `${attempt}-${newId()}` });
         return addEvent(r, { id: attempt, type: "result", project: about, degree: roll.degree, messageId: message.id });
     }));
+    // PF2e's card shows the die's own result. Say so when a secondary caster has lowered it.
+    const held = ritual ? read(id) : null, s = held ? stateOf(held) : null;
+    if (s?.result && s.result.rolled !== s.result.final && held.events.some((e) => e.id === roll.tag[4] && e.type === "primary")) await ChatMessage.create({ content: `<p><strong>${esc(s.name)}</strong>: a secondary caster's critical failure lowers the result to ${esc(words(s.result.final).toLowerCase())}.</p>`, speaker: { alias: "Subsystems" }, ...(s.secret || !held.live ? { whisper: ChatMessage.getWhisperRecipients("GM").map((u) => u.id) } : {}) });
 }
 
 const catalog = { journey: journeyEvents, lead: leadEvents };
@@ -207,6 +210,7 @@ const SCREENS = {
     campaign: (w) => UI.campaign({ state: w.state, level: partyLevel(), statLabel })
 };
 const button = (name, label, data = "") => `<button type="button" data-do="${name}"${data}>${label}</button>`;
+const titlesOf = (s) => Object.fromEntries([...(s.checks ?? []).map((c) => ({ id: c.id, title: c.stats.map(statLabel).join(" or ") })), ...(s.projects ?? []), ...(s.groups ?? []), ...(s.threads ?? [])].map((x) => [x.id, x.title ?? x.name]));
 class RecordWindow extends SubsystemWindow {
     get record() { return read(this.scene); }
     get state() { return stateOf(this.record); }
@@ -217,11 +221,11 @@ class RecordWindow extends SubsystemWindow {
     html() {
         const r = this.record;
         if (this.past) {
-            const s = this.state, titles = Object.fromEntries([...(s.checks ?? []).map((c) => ({ id: c.id, title: c.stats.map(statLabel).join(" or ") })), ...(s.projects ?? []), ...(s.groups ?? []), ...(s.threads ?? [])].map((x) => [x.id, x.title ?? x.name]));
+            const titles = titlesOf(this.state);
             return F.history({ title: r.title, entries: readLog(r.events).live.map((e) => F.describe(e, this.names, titles)) });
         }
         const map = r.kind === "journey" && !this.state.mapped && this.state.scouted >= this.state.scoutCost ? button("journeyMap", "Mark hex as mapped") : "";
-        const bar = `<div class="ss-row ss-record">${button("share", r.live ? "Stop sharing" : "Share with players", ` data-on="${!r.live}"`)}${["journey", "duel"].includes(r.kind) ? button("history", "History") : ""}${r.kind === "ritual" && !this.state.result && !this.state.ended ? button("ritualEdit", "Edit") : ""}${map}</div>`;
+        const bar = `<div class="ss-row ss-record">${button("share", r.live ? "Stop sharing" : "Share with players", ` data-on="${!r.live}"`)}${["journey", "duel", "ritual"].includes(r.kind) ? button("history", "History") : ""}${r.kind === "ritual" && !this.state.result && !this.state.ended ? button("ritualEdit", "Edit") : ""}${map}</div>`;
         return SCREENS[r.kind](this).replace(/<\/header>/, `</header>${bar}`);
     }
     async act(name, d, event) {
@@ -231,7 +235,7 @@ class RecordWindow extends SubsystemWindow {
         if (name === "history") return this.history();
         if (name === "historyBack") { this.past = false; return this.render(); }
         if (name === "undo") {
-            const lost = undoCost(r, d.event), entries = readLog(r.events).live.filter((e) => lost.includes(e.id)).map((e) => F.describe(e, this.names));
+            const lost = undoCost(r, d.event), entries = readLog(r.events).live.filter((e) => lost.includes(e.id)).map((e) => F.describe(e, this.names, titlesOf(this.state)));
             if (entries.length && !(await sure("Undo", `<p>Undoing this also cancels what depended on it:</p><ul>${entries.map((e) => `<li>${esc(e.what)}</li>`).join("")}</ul>`))) return null;
             return this.add({ type: "void", target: d.event });
         }
