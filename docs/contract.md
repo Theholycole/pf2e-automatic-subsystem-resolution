@@ -25,6 +25,7 @@ One module that helps a GM **build, prepare, run and resolve** subsystems. This 
 | `src/siege/` | Siege weapon statistics, loading, aiming, launching, misfires | No |
 | `src/duel/` | Combat and spellcasting duels | No |
 | `src/campaign/` | Reputation, leadership, and the campaign's own record | No |
+| `src/ritual/` | Reading a ritual's checks, time and cost, the casting itself, the players' copy | No |
 | `scripts/` | Storage, sockets, rolls, chat cards, windows | Yes |
 
 `src/` stays free of Foundry globals, so node tests cover it.
@@ -275,6 +276,64 @@ Journeys, downtime, duels and campaigns share `src/records/index.js`. A record i
 A duel's events are in `src/duel/replay.js`: `initiative { actor, stat, total, trained }`, `focus { actor, tradition, trained }`, `second { actor }`, `tie { actor }`, `next`, `end { why, winner }`, `void { target }`. Each is stamped with its `round`. Its setup is what `newDuel` takes.
 
 Commands through `ask`: the GM's `recordCreate { kind, title, setup }`, `recordEvent { record, event }` and `recordShare { record, on }`, and the players' `recordPropose { record, actor, text }`. A player's copy is `publicRecord(record, ownedIds)`, sent by socket to that player alone.
+
+## Rituals
+
+A ritual is a record of kind `ritual` (Player Core pp. 388-389). It starts from any PF2e spell that has ritual data. The GM can change everything read from it.
+
+`src/ritual/read.js` turns PF2e's text into a draft: `readRitual(source)`, then `draftSetup(ritual, { rank, casterLevel, targetLevel, stat })`. What it can't read stays as text for the GM, with a sentence in `draft.notes`.
+
+### Setup
+
+```js
+{ uuid, name, baseRank: 2, rank: 3, needed: 1,
+  primary: { actor, stat: "religion", needs: "expert", dc: DC },
+  checks: [{ id: "c1", actor: "PC2", stats: ["arcana", "occultism"], dc: DC }],
+  helpers: [actorId],
+  target: { name: "", level: null },
+  time: { amount: 1, unit: "days" },
+  cost: { text: "rare oils worth 60 gp", cp: 6000 },
+  secret: false, show: { dcs: false, target: true }, read: "", gm: "" }
+```
+
+- `checks` are the secondary checks, each by a different secondary caster. `actor` is null until someone takes it. `stats` are the ones that caster can choose from. `helpers` are secondary casters with no check.
+- `needed` is the ritual's own minimum of secondary casters. Fewer is a warning, never a refusal: the GM can waive it.
+- The usual DCs are for a level of twice the rank: `very-hard` for the primary check, `standard` for the others.
+- `time.unit` is `minutes`, `hours` or `days` (8 hours of casting each).
+- `secret` hides the primary check's result from players.
+
+### Events
+
+`time { amount }`, `assign { check, actor }`, `waive { check }` (nobody attempts it), `check { check, stat, degree }`, `cost` (the components are ready), `primary { degree }`, `end { read? }` (stopped before the primary check), `tell { read }` (words for the players), `void { target }`.
+
+The primary check waits for the casting time, every secondary check (rolled or waived) and the components. PF2e's fortune and misfortune effects can't change a ritual's checks, so a reroll never replaces a result. The GM can undo it and enter another.
+
+### State
+
+`{ ...setup, status, elapsed, left, checks: [{ ...check, waived, result: { stat, degree } | null }], ready, waits: [sentence], modifier: { bonus, penalty, steps }, costReady, costUsed, result: { rolled, final } | null, ended, told: [text], ignored }`
+
+- `status` is `casting`, `culmination` (the time is done), `done` or `ended`. `waits` says what the primary check still waits for, and `ready` is true when it's empty.
+- One critical success gives +2 and one failure or critical failure gives -4. Circumstance modifiers of the same kind don't add up. Every critical failure lowers the primary check's result one step.
+
+### Player's copy
+
+`publicView(state, ownedIds)` has `{ name, rank, target, status, elapsed, time, read, told, cost: { text, ready }, checks: [{ id, actor, stats, dc, waived, done, stat, degree }], primary: { actor, stat, dc, ready }, result, secret, ended }`. `dc` is null unless the GM shows DCs. In a secret ritual `result` is null, and `status` is `done` once it's rolled.
+
+### Screens and forms
+
+- `ritual({ state, names, statLabel, outcome, saveDC, onSheet })` for the GM. `outcome` is `{ html }`, PF2e's own text for the final degree, already made safe by Foundry, so it's the one string that isn't escaped. It's null until there's a result. `onSheet` says whether the ritual's card can be posted from the caster's sheet.
+- `ritualPlayer({ view, names, myActors, statLabel })`.
+- `ritualPickForm({ rituals, people, values, error })` and `readRitualPick(fields)` give `{ uuid, actor, rank, target, targetLevel }`. `rituals` is `[{ uuid, name, rank, known: [actorId] }]`, `people` is `[{ id, name, level }]`. A blank rank means the ritual's own.
+- `ritualForm({ draft, ritual, people, statLabel, values, error })` and `readRitual(fields, draft)` give the setup. `draft.notes` are shown first.
+
+| data-do | Data |
+|---|---|
+| ritualTime | amount |
+| ritualAssign | check, actor |
+| ritualWaive | check |
+| ritualRoll | check, stat. With no check it's the primary one. Both screens use it. |
+| ritualResult | check, stat, degree. With no check it's the primary one. |
+| ritualCost, ritualEnd, ritualTell, ritualCard, ritualHistory | none |
 
 ## On the map
 
