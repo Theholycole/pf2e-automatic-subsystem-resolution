@@ -53,7 +53,11 @@ function secondary(s, names, statLabel, people, mine) {
         rows.join("") + (s.helpers.length ? line("Helping without a check — " + s.helpers.map(a=>nameOf(names,a)).join(", ")) : "")) : "";
 }
 
-function outcomeText(s,html) {
+// send: { mode, sent } when the Spell module can take this result, or null.
+const sending = send => !send ? "" : send.sent ? line(send.sent === "note" ? "The Spell module has added the ritual's note." : "The Spell module has applied this result.")
+    : line(send.mode === "note" ? "The Spell module can keep the ritual's rules as a note. Target any creatures it affects first." : "The Spell module can apply this result. Target any creatures it affects first.") +
+        row(btn("ritualSend",send.mode === "note" ? "Add note" : "Apply result",{},true));
+function outcomeText(s,html,send) {
     if (s.ended) return panel("Ritual stopped","");
     if (!s.result) return "";
     const {rolled,final} = s.result;
@@ -62,7 +66,7 @@ function outcomeText(s,html) {
     const reason = drop ? " lowered the result by " + count(drop,"steps") + "." : ". The roll was already a critical failure.";
     return panel("Final result · " + words(final),line("Rolled " + words(rolled).toLowerCase() + ".") +
         (n ? line(count(n,"secondary critical failures") + reason) : "") +
-        (html ?? ""),true);
+        (html ?? "") + sending(send),true);
 }
 
 function leader(s,names,statLabel,gm,canRoll) {
@@ -75,12 +79,12 @@ function leader(s,names,statLabel,gm,canRoll) {
         (canRoll ? controls({...p,stats:[p.stat]},gm,statLabel) : !gm && !finished(s) ? line(p.ready ? "Ready to roll." : "The primary check is still pending.") : ""),canRoll);
 }
 
-export function ritual({state:s,names={},people=[],statLabel=stat,outcome,saveDC,onSheet}) {
+export function ritual({state:s,names={},people=[],statLabel=stat,outcome,saveDC,onSheet,send = null}) {
     return root("ritual",label(s) + row(btn("ritualTell","Tell players"),
         onSheet ? btn("ritualCard","Post spell card") : "",finished(s) ? "" : btn("ritualEnd","Stop ritual")) +
         replayFeedback(s.ignored) + line(s.read) + row(esc(s.target.name),s.target.level!=null ? badge("Level "+s.target.level) : "",
             saveDC!=null ? badge("Effect save DC "+saveDC) : "") +
-        outcomeText(s,outcome?.html) + progress(s,true) + leader(s,names,statLabel,true,s.ready) +
+        outcomeText(s,outcome?.html,send) + progress(s,true) + leader(s,names,statLabel,true,s.ready) +
         secondary(s,names,statLabel,people,[]) + messages(s) + (s.gm ? panel("GM notes",line(s.gm)) : ""),"");
 }
 

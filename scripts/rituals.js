@@ -1,10 +1,10 @@
 // Rituals in Foundry: finding them, reading the leader's sheet, rolling the checks and showing PF2e's own text for the result. The rules are in src/ritual/.
-import { newId } from "./const.js";
+import { isActiveGM, newId } from "./const.js";
 import { rollTagged, statisticFor } from "./rolls.js";
 import { Refused } from "../src/engine/commands.js";
 import { stateOf } from "../src/records/index.js";
 import { TRADITION_SKILLS, draftSetup, outcomeHTML, readRitual } from "../src/ritual/read.js";
-import { rollFor } from "../src/ritual/replay.js";
+import { rollFor, secondaryCasters } from "../src/ritual/replay.js";
 
 const isRitual = (item) => item?.type === "spell" && !!item.system?.ritual?.primary;
 const originOf = (item) => item.sourceId ?? item._stats?.compendiumSource ?? null;
@@ -51,8 +51,35 @@ export function outcomeFor(state, redraw) {
     if (entry.html == null) { entry.waiting.add(redraw); return null; }
     return { html: entry.html };
 }
+// PF2e Automatic Spell Resolution (0.13 or later) applies some rituals' results and keeps the rules of others as a note. Read once for each ritual.
+const spells = () => { const api = game.modules.get("pf2e-automatic-resolution"); return api?.active && api.api?.rituals?.version === 1 ? api.api.rituals : null; };
+const modes = new Map();
+const ritualOf = async (state) => sheetCopy(state) ?? fromUuid(state.uuid);
+export function sendFor(state, redraw) {
+    if (!state.result) return null;
+    if (state.sent) return { mode: state.sent.mode, sent: state.sent.mode };
+    if (!spells() || !isActiveGM()) return null;
+    if (!modes.has(state.uuid)) {
+        modes.set(state.uuid, null);
+        ritualOf(state).then((item) => (item ? spells().read(item) : { mode: null })).then(({ mode }) => { modes.set(state.uuid, mode); if (mode) redraw(); }, (e) => { modes.delete(state.uuid); console.error(e); });
+    }
+    const mode = modes.get(state.uuid);
+    return mode === "result" || (mode === "note" && ["success", "criticalSuccess"].includes(state.result.final)) ? { mode, sent: null } : null;
+}
+// Resolves to true once the Spell module has finished, or false when the GM closed one of its questions.
+export async function sendResult(record, state) {
+    const api = spells(), item = await ritualOf(state), leader = game.actors.get(state.primary.actor);
+    if (!api) throw new Refused("The Spell module isn't active.");
+    if (!item || !leader) throw new Refused("The ritual or its leader is gone.");
+    const casters = secondaryCasters(state).map((id) => game.actors.get(id)); if (casters.some((a) => !a)) throw new Refused("A secondary caster is gone.");
+    const done = await api.resolve(item, {
+        sourceActor: leader, degree: state.result.final, castRank: state.rank, casters: casters.map((a) => a.uuid), primarySkill: leader.getStatistic?.(statisticFor(leader, state.primary.stat)?.slug)?.slug ?? null,
+        saveDC: saveDC(state), secret: !!state.secret, key: record
+    });
+    return done.status === "applied";
+}
 export function startRituals() {
-    const forget = (item) => { for (const key of texts.keys()) if (key.startsWith(`${item.uuid} `)) texts.delete(key); };
+    const forget = (item) => { modes.delete(item.uuid); for (const id of modes.keys()) if (originOf(item) === id) modes.delete(id); for (const key of texts.keys()) if (key.startsWith(`${item.uuid} `)) texts.delete(key); };
     Hooks.on("updateItem", forget); Hooks.on("deleteItem", forget);
 }
 // A ritual's saves use the spell DC of its tradition, or 12 + level + the best mental attribute (Player Core p. 389).

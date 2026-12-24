@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { draftSetup, outcomeHTML, readCost, readPrimary, readRitual, readSecondary, readTable, readTime } from "../src/ritual/read.js";
-import { replay, rollFor } from "../src/ritual/replay.js";
+import { replay, rollFor, secondaryCasters } from "../src/ritual/replay.js";
 import { publicView } from "../src/ritual/view.js";
 import { addEvent, changeSetup, currentSetup, membersOf, newRecord, replaceRoll, sameSetup, publicRecord, stateOf, undoCost } from "../src/records/index.js";
 
@@ -132,4 +132,14 @@ test("An editor opened before someone else's change no longer matches, but one o
     const r = made(), opened = currentSetup(r); assert.equal(sameSetup(r, JSON.parse(JSON.stringify(opened))), true);
     assert.equal(sameSetup(all(r, ev("assign", { check: "c1", actor: "E" })), opened), false); assert.equal(sameSetup(changeSetup(r, { ...opened, secret: true }), opened), false); assert.equal(sameSetup(r, undefined), false);
     const later = all(r, ev("time", { amount: 1 })); assert.equal(sameSetup(later, opened), true); assert.equal(stateOf(changeSetup(later, { ...opened, name: "New" })).elapsed, 1);
+});
+test("A result is sent once, as it stands, and undoing the result undoes the sending", () => {
+    let r = all(made(), ...done("success", "success")); assert.throws(() => addEvent(r, ev("sent", { degree: "success", mode: "result" })), /no result/);
+    r = addEvent(r, { id: "main", type: "primary", degree: "success" }); assert.throws(() => addEvent(r, ev("sent", { degree: "failure", mode: "result" })), /changed/);
+    r = addEvent(r, { id: "sent", type: "sent", degree: "success", mode: "result" }); assert.deepEqual(stateOf(r).sent, { mode: "result" }); assert.throws(() => addEvent(r, ev("sent", { degree: "success", mode: "result" })), /already sent/);
+    assert.deepEqual(undoCost(r, "main"), ["sent"]); r = addEvent(r, ev("void", { target: "main" })); r = addEvent(r, ev("primary", { degree: "success" })); assert.equal(stateOf(r).sent, null);
+    assert.equal("sent" in publicRecord(r, ["B"]).view, false);
+});
+test("The secondary casters sent are those who attempted a check and the helpers", () => {
+    const r = all(made(), ev("time", { amount: 2 }), ev("cost"), roll("c1", "success"), ev("waive", { check: "c2" })); assert.deepEqual(secondaryCasters(stateOf(r)), ["B", "D"]);
 });

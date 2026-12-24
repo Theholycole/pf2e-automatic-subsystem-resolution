@@ -65,6 +65,12 @@ const APPLY = {
         if (!isDegree(e.degree)) refuse("That isn't a degree of success.");
         s.result = { rolled: e.degree, final: DEGREES[Math.max(0, DEGREES.indexOf(e.degree) + s.modifier.steps)] };
     },
+    // Another module put this result on the characters.
+    sent(s, e) {
+        if (!s.result) refuse("The ritual has no result yet."); if (s.sent) refuse("That result was already sent.");
+        if (e.degree !== s.result.final) refuse("The result changed.");
+        s.sent = { mode: e.mode === "note" ? "note" : "result" };
+    },
     end(s, e) { open(s); s.ended = true; if (e.read) s.told.push(String(e.read)); },
     tell(s, e) { const read = String(e.read ?? "").trim(); if (!read) refuse("Write something first."); s.told.push(read); }
 };
@@ -86,7 +92,7 @@ export function modifierOf(checks) {
 export function replay(setup, events = []) {
     validate(setup);
     const s = structuredClone(setup);
-    Object.assign(s, { helpers: s.helpers ?? [], target: s.target ?? { name: "", level: null }, show: s.show ?? {}, elapsed: 0, left: s.time.amount, costReady: false, result: null, ended: false, told: [] });
+    Object.assign(s, { helpers: s.helpers ?? [], target: s.target ?? { name: "", level: null }, show: s.show ?? {}, elapsed: 0, left: s.time.amount, costReady: false, result: null, sent: null, ended: false, told: [] });
     s.checks = s.checks.map((c) => ({ ...c, actor: c.actor ?? null, waived: false, result: null })); s.modifier = modifierOf(s.checks);
     const { live, repeated } = readLog(events), ignored = repeated.map((e) => ({ id: e?.id, why: "That was already recorded." }));
     for (const e of live) {
@@ -97,6 +103,8 @@ export function replay(setup, events = []) {
     return { ...s, waits, ready: !s.result && !s.ended && !waits.length, costUsed: !!s.result && s.costReady, status: s.result ? "done" : s.ended ? "ended" : s.left ? "casting" : "culmination", ignored };
 }
 
+// Everyone who took part beside the leader: whoever attempted a check, and the helpers.
+export const secondaryCasters = (s) => [...new Set([...s.checks.filter((c) => c.result && c.actor).map((c) => c.actor), ...s.helpers])];
 // What one roll needs. which: a secondary check's id, or null for the primary check.
 export function rollFor(s, which, stat = null) {
     open(s);

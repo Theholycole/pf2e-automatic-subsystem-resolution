@@ -13,9 +13,10 @@ import { events as leadEvents } from "../src/content/leadership.js";
 import { offers } from "../src/content/downtime.js";
 import { change } from "../src/campaign/reputation.js";
 import { settlement } from "../src/downtime/replay.js";
+import { secondaryCasters } from "../src/ritual/replay.js";
 import { coins, words } from "../src/ui/parts.js";
 import { TRADITIONS } from "../src/duel/rules.js";
-import { allRituals, draftFor, dropPlans, issuePlan, openPublicRoll, outcomeFor, rollRitual, saveDC, sheetCopy, startRituals, stepFrom } from "./rituals.js";
+import { allRituals, draftFor, dropPlans, issuePlan, openPublicRoll, outcomeFor, rollRitual, saveDC, sendFor, sendResult, sheetCopy, startRituals, stepFrom } from "./rituals.js";
 
 import * as UI from "../src/ui/index.js";
 import * as F from "../src/ui/forms.js";
@@ -194,6 +195,14 @@ const ACTIONS = {
         ritualEnd: (w) => fill("Stop the ritual", (x) => F.wordsForm({ ...x, label: "What players see, if anything" }), (f) => w.add({ type: "end", read: f.read ?? "" }), "Stop"),
         ritualTell: (w) => fill("Tell the players", (x) => F.wordsForm({ ...x, label: "Every player will see this" }), (f) => w.add({ type: "tell", read: f.read ?? "" }), "Share"),
         ritualCard: async (w) => { const s = w.state, item = sheetCopy(s); if (!item) throw new Refused("The ritual isn't on the leader's sheet."); await item.toMessage(null, { data: { castRank: s.rank } }); },
+        ritualSend: async (w) => {
+            const s = w.state, send = sendFor(s, () => {}), names = [...game.user.targets].map((t) => t.name); if (!send || send.sent) throw new Refused("There is nothing to send.");
+            const casters = secondaryCasters(s).map(actorName).join(", "), secret = s.secret ? "<p>This result is secret. The Spell module keeps its cards and rolls with the GM, but players can see changes to their own characters.</p>" : "";
+            if (!(await sure(send.mode === "note" ? "Add the ritual's note" : "Apply the ritual's result", `<p><b>${esc(s.name)}</b>: ${esc(words(s.result.final).toLowerCase())}</p><p>Casters: ${esc([actorName(s.primary.actor), casters].filter(Boolean).join(", "))}</p><p>Targets: ${esc(names.join(", ") || "none")}</p>${secret}`))) return;
+            const now = stateOf(w.record); if (now.sent || now.result?.final !== s.result.final) throw new Refused("The result changed. Look at it again.");
+            let done; try { done = await sendResult(w.scene, now); } catch (e) { if (e instanceof Refused) throw e; console.error(MODULE_ID, e); throw new Refused(e.message); }
+            if (done) await w.add({ type: "sent", degree: now.result.final, mode: send.mode });
+        },
         ritualEdit: (w) => editRitual(w.record), ritualHistory: (w) => w.history()
     },
     campaign: {
@@ -226,7 +235,7 @@ const ACTIONS = {
 const SCREENS = {
     journey: (w) => UI.journey({ state: w.state, names: w.names, assignments: w.state.tasks, level: partyLevel(), statLabel }),
     downtime: (w) => UI.downtime({ state: w.state, names: w.names }), duel: (w) => UI.duel({ state: w.state, names: w.names, statLabel }),
-    ritual: (w) => UI.ritual({ state: w.state, names: w.names, people: fighters(), statLabel, outcome: outcomeFor(w.state, () => w.rendered && w.render()), saveDC: saveDC(w.state), onSheet: !!sheetCopy(w.state) }),
+    ritual: (w) => UI.ritual({ state: w.state, names: w.names, people: fighters(), statLabel, outcome: outcomeFor(w.state, () => w.rendered && w.render()), saveDC: saveDC(w.state), onSheet: !!sheetCopy(w.state), send: sendFor(w.state, () => w.rendered && w.render()) }),
     campaign: (w) => UI.campaign({ state: w.state, level: partyLevel(), statLabel })
 };
 const button = (name, label, data = "") => `<button type="button" data-do="${name}"${data}>${label}</button>`;
@@ -255,8 +264,8 @@ class RecordWindow extends SubsystemWindow {
         if (name === "history") return this.history();
         if (name === "historyBack") { this.past = false; return this.render(); }
         if (name === "undo") {
-            const lost = undoCost(r, d.event), entries = readLog(r.events).live.filter((e) => lost.includes(e.id)).map((e) => F.describe(e, this.names, titlesOf(this.state)));
-            if (entries.length && !(await sure("Undo", `<p>Undoing this also cancels what depended on it:</p><ul>${entries.map((e) => `<li>${esc(e.what)}</li>`).join("")}</ul>`))) return null;
+            const lost = undoCost(r, d.event), sent = r.kind === "ritual" && this.state.sent && r.events.some((e) => e.type === "sent" && (e.id === d.event || lost.includes(e.id))), entries = readLog(r.events).live.filter((e) => lost.includes(e.id)).map((e) => F.describe(e, this.names, titlesOf(this.state)));
+            if ((entries.length || sent) && !(await sure("Undo", `${entries.length ? `<p>Undoing this also cancels what depended on it:</p><ul>${entries.map((e) => `<li>${esc(e.what)}</li>`).join("")}</ul>` : ""}${sent ? "<p>What the Spell module put on the characters stays there. Remove it yourself.</p>" : ""}`))) return null;
             return this.add({ type: "void", target: d.event });
         }
         if (!Object.hasOwn(ACTIONS[r.kind], name)) throw new Error(`No action ${name}`);
