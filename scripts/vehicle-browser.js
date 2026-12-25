@@ -12,7 +12,7 @@ function vehicleTab(HazardTab) {
     return class extends HazardTab {
         tabName = TAB;
         tabLabel = LABEL;
-        storeFields = ["name", "originalName", "img", "uuid", "level", "price", "rarity", "options"];
+        storeFields = ["name", "originalName", "img", "uuid", "level", "price", "priceInCopper", "rarity", "options"];
         get isGMOnly() { return false; }
         async loadData() {
             const entries = [], sources = new Set(), sizes = CONFIG.PF2E.actorSizes;
@@ -53,14 +53,16 @@ function vehicleTab(HazardTab) {
 
 function addTab(browser) {
     const { hazard } = browser.tabs, list = browser.initCompendiumList;
-    if (!hazard || browser.tabs[TAB] || !Array.isArray(browser.tabsArray)) return;
+    // (Nothing's touched unless PF2e's browser is as this knows it.)
+    if (!hazard || browser.tabs[TAB] || !Array.isArray(browser.tabsArray) || !Array.isArray(browser.dataTabsList) || typeof list !== "function" || typeof browser.packLoader?.loadPacks !== "function") return;
     const tab = new (vehicleTab(hazard.constructor))(browser);
     let labelled = false;
-    browser.initCompendiumList = function () {
+    browser.initCompendiumList = function (...args) {
         // (PF2e's own list knows only its own tabs)
         const at = this.dataTabsList.indexOf(TAB);
         if (at >= 0) this.dataTabsList.splice(at, 1);
-        try { list.call(this); } finally { this.dataTabsList.push(TAB); }
+        let result;
+        try { result = list.apply(this, args); } finally { this.dataTabsList.push(TAB); }
         const saved = game.settings.get("pf2e", "compendiumBrowserPacks")?.[TAB] ?? {}, packs = {};
         // (Players see the compendiums open to them, not the ships in an adventure's bestiary.)
         for (const pack of game.packs.contents.sort((a, b) => a.metadata.label.localeCompare(b.metadata.label, game.i18n.lang))) {
@@ -69,8 +71,13 @@ function addTab(browser) {
         }
         // (hidden from PF2e's settings window until that has a name for it)
         Object.defineProperty(this.settings, TAB, { value: packs, enumerable: labelled, configurable: true, writable: true });
+        return result;
     };
-    browser.initCompendiumList();
+    try { browser.initCompendiumList(); } catch (error) {
+        browser.initCompendiumList = list;
+        browser.dataTabsList = browser.dataTabsList.filter((name) => name !== TAB);
+        throw error;
+    }
     browser.tabs[TAB] = tab;
     browser.tabsArray.push(tab);
     Hooks.on("renderCompendiumBrowserSettingsApp", (app) => {
@@ -89,10 +96,10 @@ function correctEntries(pack) {
     pack.getDocuments = async function (...args) {
         const actors = await read.apply(this, args);
         for (const actor of actors) {
-            const system = correctionsFor(actor.id, actor._source.system), rules = actor.items.map((item) => [item, correctedRules(actor.id, item._source)]).filter(([, fixed]) => fixed);
-            for (const [item, fixed] of rules) item.updateSource({ "system.rules": fixed });
+            const items = actor.items.map((item) => item._source), system = correctionsFor(actor.id, actor._source.system, items), fixed = correctedRules(actor.id, actor._source.system, items);
+            if (fixed) actor.items.get(fixed.item).updateSource({ "system.rules": fixed.rules });
             if (Object.keys(system).length) actor.updateSource(Object.fromEntries(Object.entries(system).map(([path, value]) => [`system.${path}`, value])));
-            if (rules.length || Object.keys(system).length) actor.reset();
+            if (fixed || Object.keys(system).length) actor.reset();
         }
         return actors;
     };

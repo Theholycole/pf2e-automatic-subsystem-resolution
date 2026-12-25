@@ -6,11 +6,9 @@ export const CORRECTIONS = {
     "ID8rh8nll6nlUBNy": { name: "Flying Fortress", set: { "details.price": [0, 210000], "attributes.collisionDamage.value": ["40", "15d10"], "attributes.collisionDC.value": [1510, 40], "details.space.wide": [80, 70], "details.space.high": [70, 80] } },
     "fQakcL9tSosZbatb": { name: "War Strider", set: { "attributes.collisionDamage.value": ["", "12d10"] } },
     "nQJbV0u3FyoaSpFX": { name: "Sky Chariot, Armored", set: { "details.price": [0, 12000] } },
-    "MKC2mjfMw9c9hdce": { name: "Karakoa", set: { "saves.fortitude.value": [20, 12], "details.passengers": ["40", "20"] }, weaknessRule: "Weakness 10 fire until broken" },
-    "XU3AmKvhVWfVv5id": { name: "Baochuan", weaknessRule: "Weakness 10 fire until broken" },
-    "pFvCkk9aAtdnpfsz": { name: "Djong", weaknesses: [[], [["fire", 15]]] },
-    "SP8DFP6PSu9rl09N": { name: "Smuggler's Speronara", weaknesses: [[], [["fire", 10]]], resistances: [[["fire", 10]], []] },
-    "rqfeh2SRWXriirQP": { name: "The Dark Prince", weaknesses: [[["fire", 20]], []], resistances: [[], [["fire", 20]]] },
+    "MKC2mjfMw9c9hdce": { name: "Karakoa", set: { "saves.fortitude.value": [20, 12], "details.passengers": ["40", "20"] } },
+    "SP8DFP6PSu9rl09N": { name: "Smuggler's Speronara", resistances: [[["fire", 10]], []] },
+    "rqfeh2SRWXriirQP": { name: "The Dark Prince", weaknesses: [[["fire", 20]], []] },
     "QVyczO3vVL5eG3ne": { name: "Hellclad Trireme", set: { "attributes.hardness": [15, 20] } },
     "V6ZuxECTGSyHAm7h": { name: "Hillcross Glider", set: { "attributes.hardness": [0, 5] } },
     "mq8bsMnrY81gUEYb": { name: "Cart", set: { "attributes.hardness": [5, 4] } },
@@ -29,6 +27,23 @@ export const CORRECTIONS = {
     "WppDzCllbxaaTgaG": { name: "Ironclad", set: { "details.space.long": [50, 100], "details.space.wide": [100, 60] } }
 };
 
+/** Printed as "until broken": [rule, type, value, the Hit Points it breaks at, whether PF2e's entry has it for good]. */
+export const UNTIL_BROKEN = {
+    "HGqETLD5wQCsUV3B": ["Weakness", "fire", 20, 150, true],         // Augustana's Pride
+    "XU3AmKvhVWfVv5id": ["Weakness", "fire", 10, 125, false],        // Baochuan
+    "cmLOaqR3qebmLA1P": ["Weakness", "electricity", 10, 60, true],   // Clockwork Bumblebee
+    "pFvCkk9aAtdnpfsz": ["Weakness", "fire", 15, 140, false],        // Djong
+    "NQMzCeTCpcmvoCur": ["Weakness", "fire", 15, 100, true],         // Duskwood Corvette
+    "MCU4ZiNNAX7GQNJb": ["Weakness", "fire", 10, 35, true],          // Firework Pogo
+    "QVyczO3vVL5eG3ne": ["Weakness", "fire", 15, 100, true],         // Hellclad Trireme
+    "V6ZuxECTGSyHAm7h": ["Weakness", "fire", 5, 24, true],           // Hillcross Glider
+    "pvRCMweMiLob29EA": ["Weakness", "fire", 5, 40, true],           // Iceboat
+    "MKC2mjfMw9c9hdce": ["Weakness", "fire", 10, 35, false],         // Karakoa
+    "SP8DFP6PSu9rl09N": ["Weakness", "fire", 10, 55, false],         // Smuggler's Speronara
+    "rqfeh2SRWXriirQP": ["Resistance", "fire", 20, 160, false],      // The Dark Prince
+    "TU21uHskGQm6HL3H": ["Weakness", "fire", 15, 75, true]           // Yellow-Sailed Schooner
+};
+
 /** Printed with object immunities, which PF2e's entry leaves out. */
 export const OBJECT_IMMUNITIES = new Set([
     "1l6w0IdCg8v8322C", "2ehRNQ4WNQJcLY8f", "7DqoMCjdsBvuLCk8", "8taR31L2BcpeneA9", "98Yo16nZr2gktfq5", "AexJwHcCnOxnbcro",
@@ -41,24 +56,32 @@ export const OBJECT_IMMUNITIES = new Set([
 ]);
 
 const get = (object, path) => path.split(".").reduce((o, key) => o?.[key], object);
-const listed = (list) => JSON.stringify((list ?? []).map((i) => [i.type, i.value]));
+// (An entry with exceptions of its own isn't the one known to be wrong.)
+const listed = (list) => JSON.stringify((list ?? []).map((i) => (i.exceptions?.length || i.doubleVs?.length ? i : [i.type, i.value])));
 
 /** The changes a vehicle's data needs, by path under "system"; none when nothing's wrong with it. */
-export function correctionsFor(id, system) {
+export function correctionsFor(id, system, items = []) {
     const entry = CORRECTIONS[id], changes = {};
     for (const [path, [was, is]] of Object.entries(entry?.set ?? {})) if (get(system, path) === was) changes[path] = is;
     for (const kind of ["weaknesses", "resistances"]) {
         if (entry?.[kind] && listed(system.attributes?.[kind]) === JSON.stringify(entry[kind][0])) changes[`attributes.${kind}`] = entry[kind][1].map(([type, value]) => ({ type, value }));
     }
+    if (UNTIL_BROKEN[id]?.[4] && correctedRules(id, system, items)) changes["attributes.weaknesses"] = [];
     const immunities = system.attributes?.immunities ?? [];
     if (OBJECT_IMMUNITIES.has(id) && !immunities.some((i) => i.type === "object-immunities")) changes["attributes.immunities"] = [...immunities, { type: "object-immunities" }];
     return changes;
 }
 
-/** Two ships' fire weakness is a resistance in their rules. */
-export function correctedRules(id, item) {
-    const name = CORRECTIONS[id]?.weaknessRule, rules = item.system?.rules ?? [];
-    return name && item.name === name && rules.some((r) => r.key === "Resistance") ? rules.map((r) => (r.key === "Resistance" ? { ...r, key: "Weakness" } : r)) : null;
+/** A weakness or resistance that ends when the vehicle breaks, as a rule on one of its abilities: { item: its id, rules }, or null when it needs none. */
+export function correctedRules(id, system, items = []) {
+    if (!UNTIL_BROKEN[id] || !items.length) return null;
+    const [key, type, value, broken, always] = UNTIL_BROKEN[id], rulesOf = (item) => item.system?.rules ?? [];
+    // (Two ships have it as a resistance.)
+    const wrong = JSON.stringify([type, value, [{ gt: ["hp-percent", 49] }]]), isWrong = (r) => r.key === "Resistance" && JSON.stringify([r.type, r.value, r.predicate]) === wrong;
+    if (always && listed(system.attributes?.weaknesses) !== JSON.stringify([[type, value]])) return null;
+    if (items.some((item) => rulesOf(item).some((r) => ["Weakness", "Resistance"].includes(r.key) && !isWrong(r)))) return null;
+    const item = items.find((entry) => rulesOf(entry).some(isWrong)) ?? items[0];
+    return { item: item._id, rules: [...rulesOf(item).filter((r) => !isWrong(r)), { key, type, value, predicate: [{ not: "self:condition:broken" }, { gt: ["hp-remaining", broken] }] }] };
 }
 
 /** How a vehicle gets about, from its printed Speed: "swim", "fly", "burrow", "climb", and "land" for a plain number of feet. */
