@@ -1,0 +1,213 @@
+{
+  "_id": "planarSkiffPF2eA",
+  "_key": "!actors!planarSkiffPF2eA",
+  "name": "Planar Skiff",
+  "type": "vehicle",
+  "img": "systems/pf2e/icons/default-icons/vehicle.svg",
+  "system": {
+    "attributes": {
+      "ac": {
+        "value": 34
+      },
+      "hardness": 20,
+      "hp": {
+        "value": 230,
+        "max": 230,
+        "temp": 0,
+        "details": ""
+      },
+      "collisionDC": {
+        "value": 32
+      },
+      "collisionDamage": {
+        "value": "9d10"
+      },
+      "immunities": [
+        {
+          "type": "object-immunities"
+        }
+      ],
+      "weaknesses": [],
+      "resistances": [
+        {
+          "type": "acid",
+          "value": 15
+        },
+        {
+          "type": "cold",
+          "value": 15
+        },
+        {
+          "type": "electricity",
+          "value": 15
+        },
+        {
+          "type": "fire",
+          "value": 15
+        },
+        {
+          "type": "sonic",
+          "value": 15
+        }
+      ]
+    },
+    "details": {
+      "description": "<p>A shallow, flat-hulled boat built to cross between planes. Its sails draw on planar currents, and its wards shield the people aboard. Builders finish each one in the style and materials of the plane it comes from.</p><p>A skiff can hold several planar keys at once, and installing or removing one takes 10 minutes. Most are sold with two: one for the plane where it was built and one for another plane.</p><p><a href=\"https://2e.aonprd.com/Vehicles.aspx?ID=56\">Archives of Nethys</a></p>",
+      "level": {
+        "value": 15
+      },
+      "price": 19500,
+      "space": {
+        "long": 30,
+        "wide": 15,
+        "high": 20
+      },
+      "crew": "1 pilot, 3 crew",
+      "passengers": "6",
+      "pilotingCheck": "Arcana (DC 36), Nature (DC 36), Occultism (DC 36), Religion (DC 36), or Sailing Lore (DC 34)",
+      "speed": "fly 50 feet (magical)",
+      "publication": {
+        "title": "Pathfinder Rage of Elements",
+        "authors": "",
+        "license": "OGL",
+        "remaster": true
+      }
+    },
+    "saves": {
+      "fortitude": {
+        "value": 26
+      }
+    },
+    "traits": {
+      "rarity": "rare",
+      "size": {
+        "value": "huge"
+      },
+      "value": [
+        "magical"
+      ]
+    }
+  },
+  "items": [
+    {
+      "_id": "f5fce7ecf1ead76d",
+      "_key": "!actors.items!planarSkiffPF2eA.f5fce7ecf1ead76d",
+      "name": "Adaptation Aura",
+      "type": "action",
+      "img": "systems/pf2e/icons/actions/Passive.webp",
+      "sort": 100000,
+      "system": {
+        "actionType": {
+          "value": "passive"
+        },
+        "actions": {
+          "value": null
+        },
+        "category": "interaction",
+        "description": {
+          "value": "<p>@Template[emanation|distance:10] Creatures and objects in the aura have resistance 10 to acid, cold, electricity, fire, force, sonic, vitality, and void damage, and are protected from severe and extreme cold and heat.</p><p>The aura gives all passengers air to breathe, though smoke and the like can still fill it.</p>"
+        },
+        "publication": {
+          "title": "Pathfinder Rage of Elements",
+          "authors": "",
+          "license": "OGL",
+          "remaster": true
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "aura"
+          ]
+        }
+      },
+      "effects": [],
+      "ownership": {
+        "default": 0
+      },
+      "flags": {}
+    },
+    {
+      "_id": "831666ff5ce969eb",
+      "_key": "!actors.items!planarSkiffPF2eA.831666ff5ce969eb",
+      "name": "Journey the Planes",
+      "type": "action",
+      "img": "systems/pf2e/icons/actions/Passive.webp",
+      "sort": 200000,
+      "system": {
+        "actionType": {
+          "value": "passive"
+        },
+        "actions": {
+          "value": null
+        },
+        "category": "interaction",
+        "description": {
+          "value": "<p>10 minutes. The pilot picks a plane with one of the installed planar keys as the focus, and a channel of energy from that plane opens ahead. After 10 minutes of steering through it, the pilot attempts a piloting check (typically DC 34).</p><p><strong>Success</strong> The vehicle casts @UUID[Compendium.pf2e.spells-srd.Item.5bTt2CvYHPvaR7QQ]{Interplanar Teleport} on itself and everyone and everything aboard, arriving as it leaves the channel. Use the pilot as the spell's target to find where it arrives. It can't cast the spell again for 8 hours.</p>"
+        },
+        "publication": {
+          "title": "Pathfinder Rage of Elements",
+          "authors": "",
+          "license": "OGL",
+          "remaster": true
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": []
+        }
+      },
+      "effects": [],
+      "ownership": {
+        "default": 0
+      },
+      "flags": {}
+    },
+    {
+      "_id": "e3feaff633cdd9b7",
+      "_key": "!actors.items!planarSkiffPF2eA.e3feaff633cdd9b7",
+      "name": "Planar Evacuation",
+      "type": "action",
+      "img": "systems/pf2e/icons/actions/ThreeActions.webp",
+      "sort": 300000,
+      "system": {
+        "actionType": {
+          "value": "action"
+        },
+        "actions": {
+          "value": 3
+        },
+        "category": null,
+        "description": {
+          "value": "<p>The pilot overloads an installed planar key and attempts a DC 44 piloting check. The check can't succeed while the vehicle is unable to cast the spell.</p><p><strong>Success</strong> The vehicle casts @UUID[Compendium.pf2e.spells-srd.Item.5bTt2CvYHPvaR7QQ]{Interplanar Teleport} as in Journey the Planes, and can't cast it again for [[/gmr 1d4 #days]]{1d4 days}.</p>"
+        },
+        "publication": {
+          "title": "Pathfinder Rage of Elements",
+          "authors": "",
+          "license": "OGL",
+          "remaster": true
+        },
+        "rules": [],
+        "slug": null,
+        "traits": {
+          "value": [
+            "move",
+            "reckless"
+          ]
+        }
+      },
+      "effects": [],
+      "ownership": {
+        "default": 0
+      },
+      "flags": {}
+    }
+  ],
+  "effects": [],
+  "folder": null,
+  "sort": 0,
+  "ownership": {
+    "default": 0
+  },
+  "flags": {}
+}

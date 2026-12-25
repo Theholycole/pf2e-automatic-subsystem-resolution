@@ -37,6 +37,8 @@ export class SubsystemWindow extends ApplicationV2 {
         const held = {}, scroll = content.scrollTop, focus = content.contains(document.activeElement) ? document.activeElement.dataset.keep : null;
         for (const el of content.querySelectorAll("[data-keep]")) held[el.dataset.keep] = valueOf(el);
         content.innerHTML = html;
+        // (The title bar already says it.)
+        const heading = content.querySelector(".ss-heading h3"); if (heading?.textContent === this.title) heading.remove();
         for (const el of content.querySelectorAll("[data-keep]")) if (el.dataset.keep in held && !(this.sent.has(el.dataset.keep) && this.sent.get(el.dataset.keep) === held[el.dataset.keep])) { if (el.type === "checkbox") el.checked = held[el.dataset.keep]; else el.value = held[el.dataset.keep]; }
         for (const panel of content.querySelectorAll("details")) { const key = foldKey(panel); if (this.folds.has(key)) panel.open = this.folds.get(key); }
         this.sent.clear(); this.lock(); content.scrollTop = scroll;

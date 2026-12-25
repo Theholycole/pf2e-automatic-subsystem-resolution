@@ -29,7 +29,7 @@ const esc = (t) => foundry.utils.escapeHTML(String(t ?? ""));
 const whole = (v) => (v === "" || v == null ? null : Number(v));
 const open = new Map();
 const actorName = (id) => game.actors.get(id)?.name ?? "Missing character";
-const sure = (title, html) => DialogV2.confirm({ window: { title }, content: `<section class="pf2e-ss">${html}</section>` });
+const sure = (title, html) => DialogV2.confirm({ window: { title }, content: `<section class="pf2e-ss standard-form">${html}</section>` });
 const changed = (id) => Hooks.callAll(`${MODULE_ID}.recordChanged`, id);
 
 // Shows a form until its values are accepted or it's closed. A refusal keeps what was typed.

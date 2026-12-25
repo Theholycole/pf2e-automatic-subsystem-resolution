@@ -10,8 +10,8 @@ export const words = (s) => String(s).replaceAll("-", " ").replace(/^./, (c) => 
 export const btn = (action, label, data = {}, primary = false) => `<button type="button" data-do="${action}"${Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("")}${primary ? ' class="ss-primary"' : ""}>${esc(label)}</button>`;
 export const row = (...x) => `<div class="ss-row">${x.join("")}</div>`;
 export const fields = (...x) => `<div class="ss-fields">${x.join("")}</div>`;
-export const root = (view, body) => `<section class="pf2e-ss ss-${view}"><div data-form>${body}</div></section>`;
-export const heading = (kicker, name) => `<header class="ss-heading"><span>${esc(kicker)}</span><h2>${esc(name)}</h2></header>`;
+export const root = (view, body) => `<section class="pf2e-ss standard-form ss-${view}"><div data-form>${body}</div></section>`;
+export const heading = (kicker, name) => `<header class="ss-heading"><h3>${esc(name)}</h3><span class="hint">${esc(kicker)}</span></header>`;
 export const input = (name, label, value, type = "text", extra = "") => `<label>${esc(label)}<input type="${type}" name="${esc(name)}" value="${esc(value)}"${extra}></label>`;
 export const whole = (name, label, value, min = 0) => input(name, label, value, "number", ` step="1" min="${min}"`);
 export const area = (name, label, value) => `<label class="ss-wide">${esc(label)}<textarea name="${esc(name)}" rows="2">${esc(value)}</textarea></label>`;

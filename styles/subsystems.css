@@ -1,167 +1,53 @@
 .pf2e-subsystem-check ul { list-style: none; margin: 0; padding: 0; }
 .pf2e-subsystem-check li { display: flex; justify-content: space-between; gap: 0.5rem; }
 
-/* Subsystem windows. Keep the base Foundry type scale and do not style other sheets. */
-.pf2e-ss {
-    --ss-ink: #292723;
-    --ss-line: #c8bca7;
-    --ss-teal: #155654;
-    --ss-paper: #faf7ef;
-    --ss-accent: #7d3429;
-    container-type: inline-size;
-    color: var(--ss-ink);
-    background: #ede8dc;
-    padding: 14px;
-    line-height: 1.45;
-    overflow-wrap: anywhere;
-    text-shadow: none;
-    text-align: left;
-    color-scheme: light;
-}
-.pf2e-ss .ss-heading {
-    border-top: 3px solid #c99749;
-    background: #193f42;
-    padding: 12px 16px;
-    margin: -14px -14px 12px;
-    color: white;
-}
-.pf2e-ss .ss-heading span, .pf2e-ss h4 {
-    text-transform: uppercase;
-    font-weight: 700;
-    font-size: .8em;
-    letter-spacing: .11em;
-    color: #f4dba6;
-}
-.pf2e-ss h2, .pf2e-ss h3, .pf2e-ss h4 {
-    border: 0;
-    text-shadow: none;
-    color: var(--ss-accent);
-    margin: .7em 0 .35em;
-}
-.pf2e-ss h2 { font: 600 1.6em/1.16 Georgia, serif; color: white; margin: 4px 0; }
-.pf2e-ss h3 { font: 600 1.25em Georgia, serif; }
-.pf2e-ss p { margin: .4em 0; white-space: pre-line; }
-.pf2e-ss .ss-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-.pf2e-ss .ss-panel {
-    background: var(--ss-paper);
-    padding: 10px 12px;
-    border: 1px solid var(--ss-line);
-    border-radius: 5px;
-    margin: 9px 0;
-}
-.pf2e-ss .ss-panel > h3 { margin-top: 2px; }
-.pf2e-ss .ss-prompt { border-inline-start: 4px solid #af6f23; }
-.pf2e-ss summary { cursor: pointer; color: var(--ss-accent); font-weight: bold; }
-.pf2e-ss .ss-private { padding: 9px 11px; background: #eee6d5; border-left: 3px solid #947343; }
-.pf2e-ss .ss-badge {
-    display: inline-block;
-    padding: 2px 8px;
-    color: #174844;
-    background: #d8e7df;
-    border-radius: 6px;
-    font-weight: 600;
-    font-size: .9em;
-}
-.pf2e-ss button, .pf2e-ss input, .pf2e-ss select {
-    box-sizing: border-box;
-    color: var(--ss-ink);
-    background: #fffdf8;
-    border: 1px solid #928875;
-    border-radius: 4px;
-    height: auto;
-    min-height: 34px;
-    padding: 6px 9px;
-    line-height: 1.25;
-    font: inherit;
-    min-width: 0;
-    max-width: 100%;
-}
-.pf2e-ss button { cursor: pointer; white-space: normal; width: auto; text-wrap: wrap; }
-.pf2e-ss button.ss-primary { color: white; background: var(--ss-teal); border-color: var(--ss-teal); }
-.pf2e-ss button:hover { color: white; background: #7d3429; box-shadow: none; }
-.pf2e-ss :is(button, input, select, summary):focus-visible { outline: 3px solid #25797c; outline-offset: 2px; }
-.pf2e-ss .ss-fields, .pf2e-ss .ss-choices {
-    display: grid;
-    grid-template-columns: repeat(auto-fit,minmax(min(100%, 190px),1fr));
-    gap: 8px;
-    margin: 8px 0;
-}
+/* Subsystem windows. Layout only: colours, fonts, buttons and fields are Foundry's own (.standard-form), in its light and dark themes. */
+.pf2e-ss { container-type: inline-size; overflow-wrap: anywhere; }
+.pf2e-ss.standard-form { gap: 0.5rem; }
+.pf2e-subsystem .window-content > .pf2e-ss { flex: 1 0 auto; }
+.pf2e-ss :is(p, h3, h4, ul) { margin: 0.25rem 0; }
+.pf2e-ss p { white-space: pre-line; }
+.pf2e-ss :is(h3, h4) { font-size: var(--font-size-18); }
+.pf2e-ss .ss-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 0.5rem; }
+.pf2e-ss .ss-heading h3 { flex: 1; }
+.pf2e-ss .ss-heading .hint { flex: none; }
+.pf2e-ss .ss-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin: 0.25rem 0; }
+.pf2e-ss .ss-row > button { flex: 1 1 auto; width: auto; }
+.pf2e-ss .ss-row:empty { display: none; }
+.pf2e-ss button { height: auto; min-height: var(--input-height); white-space: normal; }
+.pf2e-ss button.ss-primary { font-weight: bold; }
+.pf2e-ss summary { cursor: var(--cursor-pointer); font-weight: bold; }
+.pf2e-ss .ss-panel { border: 1px solid var(--color-fieldset-border); border-radius: 8px; padding: 0.5rem 0.75rem; margin: 0.25rem 0; }
+.pf2e-ss .ss-panel > h3:first-child { margin-top: 0; }
+.pf2e-ss .ss-private { border-top: 1px solid var(--color-fieldset-border); padding-top: 0.25rem; margin-top: 0.25rem; }
+.pf2e-ss .ss-badge { color: var(--color-text-secondary); white-space: nowrap; }
+.pf2e-ss .ss-badge + .ss-badge::before { content: "·"; margin-inline-end: 0.5rem; }
+.pf2e-ss :is(.ss-fields, .ss-choices) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0.5rem; margin: 0.25rem 0; }
 .pf2e-ss .ss-wide { grid-column: 1 / -1; }
-.pf2e-ss label { display: grid; gap: 4px; font-weight: 600; }
-.pf2e-ss :is(input,select) { width: 100%; font-weight: normal; }
-.pf2e-ss .ss-choices button { display: grid; text-align: left; align-content: start; gap: 3px; border-top: 3px solid var(--ss-teal); }
-.pf2e-ss .ss-choices button span { font-size: .96em; }
-.pf2e-ss .ss-ways { list-style: none; padding: 0; margin: 8px 0; }
-.pf2e-ss .ss-ways li { padding: 5px 0; border-top: 1px solid var(--ss-line); }
-.pf2e-ss [data-form] { margin-block: 10px; }
-.pf2e-ss textarea {
-    background: #fffdf8; color: var(--ss-ink); padding: 7px; font: inherit; font-weight: normal;
-    border: 1px solid #928875; border-radius: 4px; width: 100%; min-width: 0; box-sizing: border-box;
-}
-.pf2e-ss textarea:focus-visible { outline: 3px solid #25797c; outline-offset: 2px; }
-.pf2e-ss label.ss-check { display: flex; align-items: center; gap: 7px; margin-block: 6px; }
-.pf2e-ss .ss-check input { width: 18px; min-height: 18px; }
-.pf2e-ss .ss-row > label { min-width: 0; }
-.pf2e-ss textarea { margin-bottom: 5px; }
-.pf2e-ss .ss-roster { margin: 0; border: 1px solid var(--ss-line); min-width: 0; padding: 6px 10px; }
-.pf2e-ss .ss-roster legend { color: var(--ss-accent); font-weight: 700; }
-.pf2e-ss .ss-roster .ss-check { margin: 0; }
-.pf2e-ss .ss-roster output { color: var(--ss-teal); font-weight: bold; }
-.pf2e-ss .ss-approach { padding-block: 8px; border-top: 1px solid var(--ss-line); }
-.pf2e-ss .ss-turn {
-    display: grid;
-    grid-template-columns: minmax(6em, 1fr) 4em 5em 4em 5em 6.5em;
-    gap: 4px;
-    align-items: center;
-    margin-top: 5px;
-}
-.pf2e-ss .ss-turn span { font-weight: 600; }
-.pf2e-ss .ss-turn button { width: 100%; min-height: 30px; padding: 3px; font-size: .91em; }
+.pf2e-ss .ss-fields > div { min-width: 0; }
+.pf2e-ss label { display: grid; gap: 0.25rem; min-width: 0; color: var(--color-form-label); font-weight: bold; }
+.pf2e-ss label :is(input, select, textarea) { font-weight: normal; }
+.pf2e-ss label.ss-check { display: flex; align-items: center; gap: 0.5rem; }
+.pf2e-ss .ss-check input { flex: none; margin: 0; }
+.pf2e-ss .ss-choices button { display: grid; justify-items: start; justify-content: start; align-content: start; text-align: start; gap: 0.25rem; padding: 0.5rem; }
+.pf2e-ss .ss-ways { list-style: none; padding: 0; }
+.pf2e-ss .ss-ways li { padding: 0.25rem 0; margin: 0; }
+.pf2e-ss .ss-roster { gap: 0.25rem; padding: 0.5rem 0.75rem; min-width: 0; }
+.pf2e-ss .ss-approach { padding-block: 0.5rem; border-top: 1px solid var(--color-fieldset-border); }
+.pf2e-ss .ss-turn { display: grid; grid-template-columns: minmax(6em, 1fr) 4em 5em 4em 5em 6.5em; gap: 0.25rem; align-items: center; margin-top: 0.25rem; }
+.pf2e-ss .ss-turn button { width: 100%; padding: 0.125rem; }
 @container (max-width: 560px) {
-    .pf2e-ss .ss-turn { grid-template-columns: repeat(4,minmax(0,1fr)); border-top: 1px dashed var(--ss-line); padding-top: 5px; }
+    .pf2e-ss .ss-turn { grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px dashed var(--color-fieldset-border); padding-top: 0.25rem; }
     .pf2e-ss .ss-turn span { grid-column: span 3; }
     .pf2e-ss .ss-turn button { height: 100%; }
 }
 .pf2e-ss .ss-challenge { position: relative; }
-.pf2e-ss .ss-challenge > button { position: absolute; inset-block-start: 6px; inset-inline-end: 9px; min-width: 3.6em; }
-.pf2e-ss .ss-challenge > details > summary { padding-inline-end: 4.4em; min-height: 26px; }
-.pf2e-ss.ss-journey progress { display: block; width: 100%; height: 12px; accent-color: var(--ss-teal); margin-top: 4px; }
-.pf2e-ss.ss-journey .ss-row:has([name="minutes"]) { align-items: end; }
-.pf2e-ss.ss-journey [name="minutes"] { max-width: 10em; }
-.pf2e-ss.ss-journey small { display: block; margin: 4px 0; }
-.pf2e-ss.ss-journey .ss-fields > div { min-width: 0; }
-
+.pf2e-ss .ss-challenge > button { position: absolute; inset-block-start: 0.25rem; inset-inline-end: 0.5rem; width: auto; }
+.pf2e-ss .ss-challenge > details > summary { padding-inline-end: 4.5rem; min-height: 1.75rem; }
+.pf2e-ss progress { display: block; width: 100%; margin-top: 0.25rem; }
+.pf2e-ss small { display: block; margin: 0.25rem 0; }
 /* Align the action with its field when the label wraps. */
-.pf2e-ss:is(.ss-downtime, .ss-leadership) [data-form] > .ss-row { align-items: flex-end; }
-.pf2e-ss.ss-downtime [data-form] input[type=number] { max-width: 10em; }
-.pf2e-ss.ss-downtime .ss-approach > .ss-row:empty { display: none; }
-
-.pf2e-ss.ss-campaign [data-form] > .ss-row { align-items: flex-end; }
-.pf2e-ss.ss-campaign input[type=number] { max-width: 10em; }
-.pf2e-ss.ss-campaign .ss-approach > summary .ss-badge { margin-right: .4em; }
-.pf2e-ss.ss-campaign article.ss-approach > strong { margin-right: .5em; }
-
-/* Foundry draws its own checkbox, so ours keeps none of the text field's box. */
-.pf2e-ss input[type=checkbox] { width: 1.25rem; height: 1.25rem; min-width: 1.25rem; min-height: 0; flex: 0 0 1.25rem; margin: 0; padding: 0; border: 0; background: none; }
-.pf2e-subsystem .window-content > .pf2e-ss { flex: 1 0 auto; box-sizing: border-box; }
-.pf2e-ss .ss-choices button { justify-items: start; justify-content: start; height: auto; }
-.pf2e-ss h4 { font-family: inherit; }
-.pf2e-ss > [data-form]:first-child { margin-top: 0; }
-.pf2e-subsystem-hint { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 9999; padding: 8px 14px; background: #193f42; color: white; border-top: 3px solid #c99749; border-radius: 4px; pointer-events: none; }
-
-/* Ritual casting and setup */
-.pf2e-ss.ss-ritual progress {
-    width: 100%;
-    accent-color: var(--ss-teal);
-    height: .8rem;
-}
-.pf2e-ss.ss-ritual .ss-approach {
-    border-inline-start: 3px solid var(--ss-teal);
-    padding-inline-start: .75rem;
-    margin-block: .75rem;
-}
-.pf2e-ss.ss-ritual details { margin-top: .45rem; }
-.pf2e-ss.ss-ritual summary { color: var(--ss-teal); cursor: pointer; }
-.pf2e-ss.ss-ritual .ss-row > label:not(.ss-check) { flex: 1 1 9rem; min-width: 0; }
-.pf2e-ss.ss-ritual .ss-row { align-items: end; }
-.pf2e-ss.ss-ritual .ss-panel > p { white-space: pre-line; }
+.pf2e-ss [data-form] > .ss-row { align-items: flex-end; }
+.pf2e-ss :is(.ss-row, [data-form]) input[type=number] { max-width: 10em; }
+.pf2e-ss.ss-campaign article.ss-approach > strong { margin-inline-end: 0.5rem; }
+.pf2e-subsystem-hint { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 9999; pointer-events: none; }

@@ -7,6 +7,7 @@ import { allScenes, readScene } from "./store.js";
 import { listRecords, newRecordForm, openRecord, readRecord, recordViews, startRecords } from "./records.js";
 import { newSiege, openSiege, startSiege } from "./siege.js";
 import { openVehicle, startVehicles } from "./vehicles.js";
+import { startVehicleBrowser } from "./vehicle-browser.js";
 import { stateOf, waiting } from "../src/engine/commands.js";
 import { GROUP_MODES } from "../src/engine/group.js";
 import { SYSTEMS } from "../src/engine/systems.js";
@@ -24,6 +25,6 @@ Hooks.once("ready", () => {
         // Group checks and DCs.
         groupCheck: postCheck, rollCheck, verdictOf, GROUP_MODES, SYSTEMS, levelDC, resolveDC
     };
-    startPlay(); startChecks(); startWindows(); startRecords(); startVehicles(); startSiege();
+    startPlay(); startChecks(); startWindows(); startRecords(); startVehicles(); startSiege(); startVehicleBrowser();
     Hooks.callAll(`${MODULE_ID}.ready`, game.modules.get(MODULE_ID).api);
 });

@@ -34,7 +34,7 @@ export function pickPoint(sceneId, preview, hint) {
             view.removeEventListener("pointermove", move, true); view.removeEventListener("pointerdown", down, true); view.removeEventListener("contextmenu", menu, true); window.removeEventListener("keydown", key, true); Hooks.off("canvasTearDown", teardown);
             if (!box.destroyed) box.destroy({ children: true }); note.remove(); resolve(point);
         }
-        const note = document.createElement("div"); note.className = "pf2e-subsystem-hint"; note.textContent = `${hint} Right-click or press Escape to cancel.`; document.body.append(note);
+        const note = document.createElement("div"); note.className = "pf2e-subsystem-hint notification info"; note.textContent = `${hint} Right-click or press Escape to cancel.`; document.body.append(note);
         active = { finish };
         view.addEventListener("pointermove", move, true); view.addEventListener("pointerdown", down, true); view.addEventListener("contextmenu", menu, true); window.addEventListener("keydown", key, true);
     });

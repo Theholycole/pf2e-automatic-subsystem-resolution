@@ -14,13 +14,13 @@ export const coins = cp => { const n = Math.abs(cp), parts = [[Math.floor(n / 10
 export const line = text => text ? `<p>${esc(text)}</p>` : "";
 export const badge = text => `<span class="ss-badge">${esc(text)}</span>`;
 export const row = (...items) => `<div class="ss-row">${items.join("")}</div>`;
-export const title = (kicker, name) => `<header class="ss-heading"><span>${esc(kicker)}</span><h2>${esc(name)}</h2></header>`;
-export const root = (view, body, scene) => `<section class="pf2e-ss ss-${view}" data-scene="${esc(scene)}">${body}</section>`;
+export const title = (kicker, name) => `<header class="ss-heading"><h3>${esc(name)}</h3><span class="hint">${esc(kicker)}</span></header>`;
+export const root = (view, body, scene) => `<section class="pf2e-ss standard-form ss-${view}" data-scene="${esc(scene)}">${body}</section>`;
 export const nameOf = (names, actor) => Object.hasOwn(names,actor) ? names[actor] : "Character";
 export const keep = (scope, key) => `name="${esc(key)}" data-keep="${esc(JSON.stringify([scope,key]))}"`;
 export const form = body => `<div data-form>${body}</div>`;
 export const grid = (...fields) => `<div class="ss-fields">${fields.join("")}</div>`;
-export const text = (scope, name, label) => `<label>${esc(label)}<input ${keep(scope,name)} maxlength="500"></label>`;
+export const text = (scope, name, label) => `<label>${esc(label)}<input type="text" ${keep(scope,name)} maxlength="500"></label>`;
 export const select = (key, label, value, entries, scope = "builder") => `<label>${esc(label)}<select ${keep(scope,key)}>${entries.map(([id,v]) =>
     `<option value="${esc(id)}"${value === id ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`;
 export const list = keys => keys.map(k => [k, words(k)]);

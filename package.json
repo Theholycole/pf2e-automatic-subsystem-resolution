@@ -1,2 +1,3 @@
-{ "name": "pf2e-automatic-subsystem-resolution", "version": "0.3.0", "private": true, "type": "module",
-  "scripts": { "test": "node --test --test-isolation=none test/*.test.js" } }
+{ "name": "pf2e-automatic-subsystem-resolution", "version": "0.4.0", "private": true, "type": "module",
+  "scripts": { "test": "node --test --test-isolation=none test/*.test.js", "packs": "node tools/build-packs.mjs" },
+  "devDependencies": { "classic-level": "^3.0.0" } }

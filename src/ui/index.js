@@ -64,7 +64,7 @@ export function builder({ options = {}, roster = [], setup, notes = [], preparin
         ${row(btn("editNode","Edit",{node:n.id}),btn("replaceNode","Replace only this",{node:n.id}))}</details>`).join("") : "";
     if (!preparing) return root("builder",line("This scene has started. Duplicate it to prepare another version."));
     return root("builder", title("GM preparation","Build an encounter") +
-        form(`<div class="ss-fields"><label class="ss-wide">Scene title<input ${keep("builder","title")} placeholder="Use suggested title" value="${esc(options.title ?? setup?.builder?.customTitle)}"></label>${fields.join("")}</div>` +
+        form(`<div class="ss-fields"><label class="ss-wide">Scene title<input type="text" ${keep("builder","title")} placeholder="Use suggested title" value="${esc(options.title ?? setup?.builder?.customTitle)}"></label>${fields.join("")}</div>` +
         row(btn("generate",setup ? "Generate again" : "Generate scene",{},true),btn("library","Browse challenges"))) +
         notes.map(line).join("") + (setup ? `<h3>${esc(setup.title)}</h3>${line(setup.read)}` +
         row(btn("editSetup","Scene rules"),btn("saveDraft","Save draft"),btn("start","Start scene",{},true)) + preview : ""));

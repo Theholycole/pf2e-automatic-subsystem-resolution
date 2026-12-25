@@ -12,6 +12,7 @@ Build and run Pathfinder Second Edition's subsystems in Foundry VTT. Pick a kind
 - **Rituals**: pick any ritual PF2e has. The module fills in the casters' checks, DCs, time and cost for you to confirm, carries the secondary results into the primary check and shows the ritual's own text for the result. With [PF2e Automatic Spell Resolution](https://github.com/Theholycole/pf2e-automatic-spell-resolution) 0.13 or later, **Apply result** puts it on the characters for the rituals that module supports.
 - **Campaign**: reputation, leadership and open story threads.
 - **Vehicles**: drive, run over, ram and lose control on the map. Everyone on the deck comes along.
+- **Vehicle list**: a Vehicles tab at the end of PF2e's Compendium Browser, with filters for how they travel, size, rarity, traits, level and source. It lists PF2e's own vehicles and this module's compendium, which adds the planar skiff. Vehicles whose numbers in PF2e's compendium differ from [Archives of Nethys](https://2e.aonprd.com/Vehicles.aspx) open and import with the printed ones.
 - **Siege weapons**: load, aim, launch, ram and move them with a crew. The map shows the area before you commit.
 
 ## How to use it
@@ -36,4 +37,4 @@ Foundry VTT 14 and PF2e 8.5 or later. A GM has to be connected for players to ro
 
 Player windows get only what has been shared. Foundry can still send journal and token data to players' browsers even when nothing on screen shows it, so keep real secrets outside the world. See the [storage notes](docs/contract.md#hidden-information).
 
-MIT licensed (see [LICENSE](LICENSE)). For developers: [the working contract](docs/contract.md).
+MIT licensed (see [LICENSE](LICENSE)). The planar skiff's game statistics are from Paizo's Pathfinder Rage of Elements; its description is written for this module. For developers: [the working contract](docs/contract.md).

@@ -7,7 +7,7 @@ const cost = (n) => `(${["free", "one action", "two actions", "three actions"][n
 const DAMAGE = ["acid", "bludgeoning", "cold", "electricity", "fire", "piercing", "slashing", "sonic", "force"];
 // "acid, cold, electricity or fire, by its ammunition" -> the types to choose from.
 export const damageTypes = (text) => { const found = DAMAGE.filter((t) => new RegExp(`\\b${t}\\b`).test(text ?? "")); return found.length ? found : ["untyped"]; };
-export const chooseWeapon = ({ name = null, values: v = {} } = {}) => `<section class="pf2e-ss ss-form">${grid(select("weapon", "Which weapon", v.weapon ?? "ballista", WEAPONS.map((w) => [w.id, `${w.label} · level ${w.level}`]), "siege"))}${name ? line(`This makes ${name} on the map work as that weapon.`) : line("This adds the weapon to your actors and puts it in the middle of the map.")}</section>`;
+export const chooseWeapon = ({ name = null, values: v = {} } = {}) => `<section class="pf2e-ss standard-form ss-form">${grid(select("weapon", "Which weapon", v.weapon ?? "ballista", WEAPONS.map((w) => [w.id, `${w.label} · level ${w.level}`]), "siege"))}${name ? line(`This makes ${name} on the map work as that weapon.`) : line("This adds the weapon to your actors and puts it in the middle of the map.")}</section>`;
 
 // { name, gm, weapon, state, shapes, shape, distance, crew: [{ id, name }], mine, atMost, launcher, vehicle }
 export function siege(v) {

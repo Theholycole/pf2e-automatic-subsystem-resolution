@@ -2,7 +2,7 @@ import { STATS, area, check, fields, input, int, pick, row, shown, whole } from 
 import { line, panel, stat, words } from "./parts.js";
 import { resolveDC } from "../engine/dc.js";
 
-const box = (error, ...body) => `<section class="pf2e-ss ss-form ss-ritual">${shown(error ? [error] : [])}${body.join("")}</section>`;
+const box = (error, ...body) => `<section class="pf2e-ss standard-form ss-form ss-ritual">${shown(error ? [error] : [])}${body.join("")}</section>`;
 const text = v => String(v ?? "").trim();
 const peopleList = people => people.map(p=>[p.id,p.name + (p.level == null ? "" : " · Level " + p.level)]);
 const targetFields = (v,t={}) => fields(input("target","Target",v.target ?? t.name),whole("targetLevel","Target level, if known",v.targetLevel ?? t.level ?? "",-1));

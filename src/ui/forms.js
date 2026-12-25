@@ -3,7 +3,7 @@ import { STATS, area, btn, check, dcFields, esc, fields, input, int, pick, readD
 import { DIFFICULTY, TERRAIN } from "../journey/rules.js";
 import { ENDS, KINDS as DUELS, TRADITIONS } from "../duel/rules.js";
 
-const form = (error, ...body) => `<section class="pf2e-ss ss-form">${shown(error ? [error] : [])}${body.join("")}</section>`;
+const form = (error, ...body) => `<section class="pf2e-ss standard-form ss-form">${shown(error ? [error] : [])}${body.join("")}</section>`;
 const list = (keys) => keys.map((k) => [k, words(k)]);
 const text = (v) => String(v ?? "").trim();
 const DUEL_ENDS = Object.keys(ENDS);
@@ -75,7 +75,7 @@ export const readOrganization = (f) => ({ name: text(f.name), followers: int(f.f
 export const wordsForm = ({ label, name = "read", start = "", values: v = {}, error }) => form(error, fields(area(name, label, v[name] ?? start)));
 
 // What was done, newest first, with a way to take each step back. entries: [{ id, what, note }]
-export const history = ({ title, entries }) => `<section class="pf2e-ss ss-history"><header class="ss-heading"><span>GM only · History</span><h2>${esc(title)}</h2></header>${row(btn("historyBack", "Back", {}, true))}${entries.length ? [...entries].reverse().map((e) => `<article class="ss-approach"><strong>${esc(e.what)}</strong>${e.note ? `<p>${esc(e.note)}</p>` : ""}${row(btn("undo", "Undo", { event: e.id }))}</article>`).join("") : "<p>Nothing has happened yet.</p>"}</section>`;
+export const history = ({ title, entries }) => `<section class="pf2e-ss standard-form ss-history"><header class="ss-heading"><h3>${esc(title)}</h3><span class="hint">GM only · History</span></header>${row(btn("historyBack", "Back", {}, true))}${entries.length ? [...entries].reverse().map((e) => `<article class="ss-approach"><strong>${esc(e.what)}</strong>${e.note ? `<p>${esc(e.note)}</p>` : ""}${row(btn("undo", "Undo", { event: e.id }))}</article>`).join("") : "<p>Nothing has happened yet.</p>"}</section>`;
 
 const STEPS = { interval: "Time passed", hex: "Hexploration activity", march: "Forced march", enter: "Entered a hex", map: "Mapped the hex", share: "Shared with players", day: "Day ended", propose: "Player's idea", project: "Project added", schedule: "Days booked", pause: "Days freed", advance: "Days advanced", result: "Result recorded", finish: "Work finished", bill: "Living costs", settle: "Confirmed on the sheet", initiative: "Initiative", focus: "Focus changed", second: "Chose to act second", tie: "Tie settled", next: "Next round", end: "Duel ended", days: "Days passed", group: "Group added", favor: "Favor or disservice", reputation: "Standing corrected", organization: "Organization founded", recruit: "Followers changed", base: "Base chosen", thread: "Thread opened", close: "Thread closed", show: "Shown or hidden", note: "Note" };
 // names: actor ids to names; titles: project, group and thread ids to names.
